@@ -1,0 +1,48 @@
+%% discussion.tex — Discussion section
+%% Requires: booktabs, amsmath
+
+% ============================================================
+\section{Discussion}
+\label{sec:discussion}
+% ============================================================
+
+% ============================================================
+\subsection{Threat Model Considerations}
+% ============================================================
+
+The adversarial robustness gains reported in Section~\ref{sec:exp-robustness} are contingent on the threat models assumed during training and evaluation. We deliberately selected TextFooler \cite{jia2023textfooler}, BERT-Attack \cite{li2020bertattack}, and GCG \cite{schick2023gcg} to span a spectrum from heuristic substitution to gradient-based optimization, following the multi-source evaluation protocol advocated in recent adversarial NLP literature \cite{wei2024autodan}. However, the attack landscape for large language models is rapidly evolving, and emerging attack vectors---such as prompt injection, jailbreaking through multi-turn dialogue, and backdoor-triggered adversarial examples \cite{vyas2023threat}---are not covered by our current evaluation framework.
+
+A particular concern is the OCSVM-based attack detector employed in the hierarchical inference module (C2). The one-class SVM is trained on clean embedding distributions at each intermediate layer and flags inputs whose Mahalanobis distance exceeds a calibrated threshold. While this approach detects distribution shifts induced by the three evaluated attack types, its generalization to adversarial examples that preserve the embedding geometry---for instance, semantically equivalent paraphrases that subtly manipulate the model's decision boundary---remains an open question. Prior work on distributional attack detection \cite{vyas2023threat} has demonstrated that adversarial examples can be crafted to evade Mahalanobis-distance detectors by optimizing for proximity to the class centroid, suggesting that a single anomaly detector is unlikely to provide comprehensive coverage against all possible attack strategies.
+
+% ============================================================
+\subsection{Simulated Cloud--Edge Environment}
+% ============================================================
+
+The scheduling and online adaptation results presented in Sections~\ref{sec:exp-scheduling} and~\ref{sec:exp-adapt} are obtained in a simulated cloud--edge environment rather than on a physical testbed. Network bandwidth, propagation delay, and node availability are modeled according to stochastic distributions calibrated against published edge-computing benchmarks \cite{wang2023edge}, but simulation inevitably abstracts away hardware-specific artifacts such as thermal throttling, memory fragmentation, and operating system scheduling jitter. Prior research on edge AI deployment \cite{sun2022calm} has documented latency variations of up to $30\%$ between simulated and physical environments due to these factors.
+
+Furthermore, the 8-node topology used in our scheduling experiments represents a simplification of real-world edge networks, which may involve heterogeneous device classes, intermittent connectivity, and time-varying bandwidth. The cooperative game-theoretic formulation of CECDS assumes that nodes truthfully report their capacity and workload state, an assumption that may not hold in multi-tenant environments where self-interested participants have incentives to misreport \cite{zhang2024federated}. Although the Nash equilibrium analysis provides worst-case guarantees, the actual system performance under strategic manipulation has not been validated in our simulation.
+
+% ============================================================
+\subsection{Rational Adversary Assumption}
+% ============================================================
+
+The game-theoretic components of our framework---including the adversarial LoRA training objective and the CECDS scheduling formulation---implicitly assume a bounded rational adversary who seeks to maximize attack success subject to a perturbation budget. This assumption is standard in adversarial machine learning and aligns with the $L_p$-constrained threat model used in prior work \cite{jia2023textfooler, li2020bertattack}. However, real-world adversaries may exhibit behavior that deviates from this model in several ways.
+
+First, non-utility-maximizing adversaries---such as those motivated by disruption rather than success rate---may invest disproportionate resources to attack a small number of high-value targets, invalidating the average-case robustness guarantees that our framework provides. Second, coordinated multi-adversary scenarios, where multiple agents simultaneously attack different components of the cloud--edge pipeline, are not captured by the single-attacker formulation used in our adversarial training procedure. The threat analysis framework of \cite{vyas2023threat} catalogs such multi-vector attack patterns and highlights the need for system-level defense coordination, which represents an orthogonal challenge to the model-level defense addressed in our work.
+
+Third, the OCSVM detector and the AA-LoRA training loop operate on the assumption that adversarial perturbations are additive or substitutive at the token level. Attacks that modify the model's internal computation through hardware-level side channels or that exploit timing side effects in the hierarchical inference pipeline \cite{liu2024layerskip} fall outside the scope of our defense mechanisms.
+
+% ============================================================
+\subsection{Future Work}
+% ============================================================
+
+Several directions merit investigation to address the limitations identified above and to extend the applicability of the proposed framework.
+
+\paragraph{Multi-modal adversarial defense.}
+Large models increasingly process multi-modal inputs combining text, images, and structured data. Extending AA-LoRA to the vision--language setting requires adversarial regularization in the cross-modal attention layers and raises new challenges for the hierarchical inference exit criteria, as intermediate representations span heterogeneous feature spaces. Recent work on cross-modal adversarial robustness \cite{wei2024autodan} provides initial design principles for this extension.
+
+\paragraph{Federated adversarial training.}
+Our current framework assumes a centralized cloud model that distributes inference to edge nodes. In scenarios where training data must remain on-device for privacy reasons, the AA-LoRA objective would need to be decomposed for federated optimization, with adversarial perturbations generated locally and LoRA gradients aggregated across clients. The communication overhead of federated adversarial training is a known bottleneck \cite{zhang2024federated}, and the parameter-efficient nature of LoRA makes it a natural fit for this setting, though the interaction between federated aggregation and adversarial regularization requires further study.
+
+\paragraph{Continual defense under evolving threats.}
+The TOMA adaptation module responds to distribution shifts on a per-encounter basis, but it does not maintain a memory of previously observed attack patterns that could inform future defense strategies. Incorporating a threat intelligence memory---for example, a experience-replay buffer of past adversarial examples combined with a meta-learning objective \cite{finn2017maml}---would enable the system to accumulate knowledge across adaptation episodes, reducing the number of adaptation steps needed for novel but structurally similar attacks.

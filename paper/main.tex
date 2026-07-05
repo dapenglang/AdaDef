@@ -1,0 +1,82 @@
+% !TEX program = pdflatex
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+%%%% Standard Packages
+\usepackage{graphicx}%
+\usepackage{multirow}%
+\usepackage{amsmath,amssymb,amsfonts}%
+\usepackage{amsthm}%
+\usepackage{mathrsfs}%
+\usepackage{xcolor}%
+\usepackage{textcomp}%
+\usepackage{manyfoot}%
+\usepackage{booktabs}%
+\usepackage{listings}%
+\usepackage{enumitem}%
+\usepackage{subcaption}%
+\usepackage{float}%
+\usepackage{tikz}%
+\usepackage{url}%
+\usetikzlibrary{shapes,arrows,positioning,fit,calc}
+
+%%%% Math commands
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\bx}{\mathbf{x}}
+\newcommand{\bh}{\mathbf{h}}
+\newcommand{\btheta}{\boldsymbol{\theta}}
+\newcommand{\bW}{\mathbf{W}}
+\newcommand{\bA}{\mathbf{A}}
+\newcommand{\bI}{\mathbf{I}}
+
+%%%% Theorem styles
+\theoremstyle{thmstyleone}%
+\newtheorem{theorem}{Theorem}%
+\newtheorem{proposition}[theorem]{Proposition}%
+
+\theoremstyle{thmstyletwo}%
+\newtheorem{example}{Example}%
+\newtheorem{remark}{Remark}%
+
+\theoremstyle{thmstylethree}%
+\newtheorem{definition}{Definition}%
+
+\raggedbottom
+
+\begin{document}
+
+\title[AdaDef: Cloud-Edge Collaborative Adaptive Defense]{Cloud-Edge Collaborative Large Model Adaptive Defense Mechanism:\\Adversarial-Aware Parameter-Efficient Fine-Tuning and Hierarchical Inference}
+
+\author*[1]{\fnm{Yan} \sur{Wang}}\email{wangyan0566@hit.edu.cn}
+\author[2]{\fnm{Dapeng} \sur{Lang}}\email{langdapeng@outlook.com}
+\corresp{langdapeng@outlook.com}
+
+\affil*[1]{\orgdiv{School of Computer Science}, \orgname{Harbin Institute of Technology}, \orgaddress{\city{Harbin}, \country{China}}}
+\affil[2]{\orgdiv{College of Computer Science and Technology}, \orgname{Harbin Engineering University}, \orgaddress{\city{Harbin}, \country{China}}}
+
+\input{sections/abstract}
+
+\maketitle
+
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/threat_model}
+\input{sections/method}
+\input{sections/experiments}
+\input{sections/discussion}
+\input{sections/conclusion}
+
+\backmatter
+
+\bmhead{Acknowledgements}
+
+This work was supported in part by the National Natural Science Foundation of China under Grant No.~XXXXXX.
+
+\bmhead{Data Availability Statement}
+
+The datasets used in this study are publicly available: IMDB~\footnote{\url{https://huggingface.co/datasets/imdb}}, AG News~\footnote{\url{https://huggingface.co/datasets/ag_news}}, and SST-2~\footnote{\url{https://huggingface.co/datasets/glue}}. The source code and simulation scripts are available at \url{https://github.com/AdaDef-LLM/AdaDef}.
+
+\bibliographystyle{sn-mathphys-num}
+\bibliography{references}
+
+\end{document}

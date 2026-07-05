@@ -1,0 +1,42 @@
+# C4: Threat-Aware Online Model Adaptation Configuration
+experiment_name: "c4_toma"
+
+model:
+  base_model: "bert-base-uncased"
+  num_labels: 4
+
+threat_detector:
+  type: "ocsvm"
+  kernel: "rbf"
+  nu: 0.1
+  gamma: "scale"
+  feature_layer: 4
+
+meta_learning:
+  inner_loop_steps: 5
+  inner_lr: 0.01
+  outer_lr: 1.0e-4
+  meta_batch_size: 4
+  num_meta_tasks: 20
+
+online_adaptation:
+  adaptation_steps: 5
+  adaptation_lr: 0.001
+  support_set_size: 10
+  lambda_replay: 0.3
+  lambda_reg: 0.01
+
+memory:
+  buffer_size: 500
+  sampling_strategy: "random"
+
+trigger:
+  window_size: 20
+  threshold: 0.3
+  validation_set_ratio: 0.1
+  rollback_threshold: 0.05
+
+evaluation:
+  num_attack_rounds: 10
+  new_attack_types: ["variant_a", "variant_b", "variant_c"]
+  metrics: ["adaptation_time", "accuracy_recovery", "forgetting_rate", "memory_overhead"]

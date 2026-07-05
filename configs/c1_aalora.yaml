@@ -1,0 +1,42 @@
+# C1: Adversarial-Aware LoRA Configuration
+experiment_name: "c1_aalora"
+
+model:
+  base_model: "bert-base-uncased"
+  num_labels: 4  # AG News
+
+lora:
+  r: 16
+  lora_alpha: 32
+  target_modules: ["query", "value"]
+  lora_dropout: 0.05
+  bias: "none"
+  task_type: "SEQ_CLS"
+
+training:
+  learning_rate: 1.0e-4
+  batch_size: 32
+  num_epochs: 5
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  early_stopping_patience: 2
+  seed: 42
+
+adversarial:
+  epsilon: 0.1
+  pgd_steps: 5
+  pgd_alpha: 0.025
+  lambda_adv: 1.0
+  lambda_reg: 0.01
+  attack_in_embedding: true
+
+federated:
+  num_nodes: 3
+  num_rounds: 10
+  local_epochs: 1
+  aggregation: "krum"
+  krum_frac: 0.5
+
+evaluation:
+  attacks: ["textfooler", "bert_attack"]
+  metrics: ["accuracy", "asr", "dsr", "f1"]

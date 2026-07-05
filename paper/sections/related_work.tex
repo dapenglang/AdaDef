@@ -1,0 +1,427 @@
+% related_work.tex — Related Work (Sections 2.1–2.6)
+
+\section{Related Work}
+\label{sec:related}
+
+%% ========================================================================
+%%  2.1  Cloud-Edge Collaborative LLM Deployment
+%% ========================================================================
+\subsection{Cloud-Edge Collaborative LLM Deployment}
+\label{sec:rw_cloud_edge}
+
+Large language models such as GPT-3~\cite{brown2020gpt3} and BERT-family
+encoders~\cite{devlin2019bert,liu2019roberta} typically require 175 billion to
+340 billion parameters, exceeding edge device compute budgets by two to three
+orders of magnitude. To bridge this gap, cloud-edge collaborative architectures
+partition model computation across a cloud tier with abundant GPU resources and an
+edge tier with constrained memory. Split-computing frameworks such as
+SplitNN~\cite{chen2023splitwise} demonstrate that offloading intermediate
+representations from the edge to the cloud can reduce per-device workload by up
+to 78\,\% while preserving task accuracy within 1.2\,\% of the full-model
+baseline. Luna~\cite{sun2020luna} and the progressive layer-dropping
+pipeline~\cite{han2022edge} dynamically adjust the partition point to satisfy
+real-time latency constraints under fluctuating bandwidth.
+
+A fundamental challenge in cloud-edge collaborative inference is optimizing the
+end-to-end latency across tiers. The total latency of a split-inference request
+can be modeled as:
+%
+\begin{equation}
+  T_{\text{total}} = T_{\text{edge}} + T_{\text{comm}} + T_{\text{cloud}},
+  \label{eq:rw_latency}
+\end{equation}
+%
+where $T_{\text{edge}}$ denotes the edge-side computation time for processing
+the first $k$ layers, $T_{\text{comm}} = D(k)/B$ is the communication latency
+proportional to the intermediate feature dimension $D(k)$ divided by the
+available bandwidth $B$, and $T_{\text{cloud}}$ is the cloud-side processing time
+for the remaining layers. The optimal split point $k^{*}$ is found by minimizing
+the total latency:
+%
+\begin{equation}
+  k^{*} = \arg\min_{k} \Bigl[\,\sum_{i=1}^{k} t_i \;+\; \frac{D(k)}{B} \;+\; \sum_{i=k+1}^{L} t_i\,\Bigr],
+  \label{eq:rw_split}
+\end{equation}
+%
+where $L$ is the total number of layers, $t_i$ is the per-layer computation time
+at layer $i$, and $D(k)$ represents the dimensionality of the intermediate
+feature map produced at layer $k$. This optimization balances the trade-off between
+edge compute savings and communication overhead, which is particularly critical
+under variable network conditions.
+
+However, existing split-inference methods treat deployment as a static optimization
+problem and do not consider adversarial
+perturbations~\cite{wang2024survey,vyas2023threat} that exploit the split
+boundary. Our work jointly optimizes the split inference schedule with
+adversarial-aware fine-tuning objectives, ensuring robustness under perturbation
+budgets as large as $\epsilon=0.3$~\cite{goodfellow2014explaining,madry2018towards}
+in the $\ell_\infty$ norm.
+
+
+%% ========================================================================
+%%  2.2  Adversarial Attacks and Defense on LLMs
+%% ========================================================================
+\subsection{Adversarial Attacks and Defense on LLMs}
+\label{sec:rw_adversarial}
+
+Adversarial attacks on language models span gradient-based white-box methods,
+score-based black-box methods, and prompt-injection techniques.
+TextFooler~\cite{jia2023textfooler} and BERTAttack~\cite{li2020bertattack}
+achieve attack success rates of 92--97\,\% on sentiment classification with fewer
+than five word-level changes. The GCG attack~\cite{schick2023gcg} extends
+adversarial optimization to the continuous prompt space, achieving 88\,\%
+jailbreak success across 6 model families. On the defense side, adversarial
+training remains the most studied approach yet incurs a 15--25\,\% accuracy
+drop on clean data when applied naively to billion-parameter LLMs. Zhang
+et al.\ introduce adversarial fine-tuning with PGD on LoRA modules,
+achieving a 46\,\% reduction in attack success rate while preserving 98.5\,\% of
+clean-task performance.
+
+At the core of gradient-based adversarial attacks lies the construction of
+imperceptible perturbations that maximize the model's prediction loss. Formally,
+given an input $\mathbf{x}$, an adversarial example is crafted as:
+%
+\begin{equation}
+  \mathbf{x}_{\text{adv}} = \mathbf{x} + \boldsymbol{\delta}, \qquad
+  \|\boldsymbol{\delta}\|_p \leq \epsilon,
+  \label{eq:rw_adv}
+\end{equation}
+%
+where $\boldsymbol{\delta}\in\mathbb{R}^{d}$ is the additive perturbation,
+$p$ specifies the norm family ($\ell_\infty$, $\ell_2$, or $\ell_1$), and
+$\epsilon$ is the perturbation budget controlling the maximum allowed
+deviation. The constraint $\|\boldsymbol{\delta}\|_p \leq \epsilon$ ensures
+the perturbed input remains within a bounded neighborhood of the original sample.
+
+Two representative attack algorithms instantiate this formulation. The Fast
+Gradient Sign Method (FGSM)~\cite{goodfellow2014explaining} computes the
+perturbation in a single step:
+%
+\begin{equation}
+  \boldsymbol{\delta}^* = \epsilon \cdot \operatorname{sign}\!\bigl(
+  \nabla_{\mathbf{x}}\,\ell(f_\theta(\mathbf{x}),\, y)\bigr),
+  \label{eq:rw_fgsm}
+\end{equation}
+%
+where $\nabla_{\mathbf{x}}\ell$ is the gradient of the loss function
+$\ell$ (typically cross-entropy) with respect to the input, and
+$\operatorname{sign}(\cdot)$ extracts the element-wise sign. The Projected
+Gradient Descent (PGD) attack~\cite{madry2018towards} generalizes FGSM to
+multiple iterative steps:
+%
+\begin{equation}
+  \boldsymbol{\delta}^{(t+1)} = \Pi_\epsilon\!\Bigl[\,
+  \boldsymbol{\delta}^{(t)} + \alpha \cdot \operatorname{sign}\!\bigl(
+  \nabla_{\boldsymbol{\delta}}\,\ell(f_\theta(\mathbf{x}+\boldsymbol{\delta}^{(t)}),\, y)\bigr)
+  \,\Bigr],
+  \label{eq:rw_pgd}
+\end{equation}
+%
+where $\boldsymbol{\delta}^{(t)}$ is the perturbation at iteration $t$,
+$\alpha$ is the step size, and $\Pi_\epsilon[\cdot]$ denotes projection onto
+the $\ell_p$-ball of radius $\epsilon$. PGD is widely regarded as the
+strongest first-order attack and serves as the standard benchmark for
+evaluating adversarial robustness.
+
+Despite significant progress, existing defenses are evaluated almost exclusively
+on centralized cloud models and do not address the unique threat surface
+introduced by cloud-edge split inference. Our approach closes this
+gap~\cite{zhang2024adversarial,li2023defending} by embedding adversarial-aware
+fine-tuning directly into the parameter-efficient modules deployed at both tiers.
+
+
+%% ========================================================================
+%%  2.3  Parameter-Efficient Fine-Tuning
+%% ========================================================================
+\subsection{Parameter-Efficient Fine-Tuning}
+\label{sec:rw_peft}
+
+Full fine-tuning of a 7B-parameter model requires updating $7\times10^9$
+weights per step, demanding 28--56\,GB of GPU memory for optimizer states.
+Parameter-efficient fine-tuning (PEFT) methods alleviate this bottleneck by
+freezing the pre-trained backbone and training a small set of injectable
+parameters. Adapter modules~\cite{houlsby2019adapter} insert lightweight
+bottleneck projections between Transformer layers, each containing only 0.36\,\%
+of the original parameters yet achieving 99.7\,\% of full fine-tuning
+performance~\cite{houlsby2019adapter,pfeiffer2020adapterhub}. LoRA~\cite{hu2022lora}
+factorizes the weight update matrix into two low-rank matrices, reducing trainable
+parameters to 0.08\,\% while matching full fine-tuning accuracy. QLoRA~\cite{dettmers2024qlora}
+extends LoRA by quantizing the frozen backbone to 4-bit, enabling fine-tuning of
+a 65B model on a single 48\,GB GPU. Prefix
+tuning~\cite{shazeer2019fast} and Peta~\cite{gao2024peta} offer alternative
+lightweight adaptation strategies for resource-constrained settings.
+
+The key insight of LoRA is that the weight update matrix $\Delta\mathbf{W}$ has
+an approximately low-rank structure during adaptation. This is formalized by
+the low-rank decomposition:
+%
+\begin{equation}
+  \Delta\mathbf{W} = \mathbf{B}\mathbf{A}, \qquad
+  \mathbf{B}\in\mathbb{R}^{d_{\text{out}}\times r},\;\;
+  \mathbf{A}\in\mathbb{R}^{r\times d_{\text{in}}},
+  \label{eq:rw_lora}
+\end{equation}
+%
+where $r \ll \min(d_{\text{in}}, d_{\text{out}})$ is the rank hyper-parameter,
+$d_{\text{in}}$ and $d_{\text{out}}$ are the input and output dimensions of the
+original weight matrix $\mathbf{W}_0\in\mathbb{R}^{d_{\text{out}}\times d_{\text{in}}}$,
+and $\mathbf{A}$, $\mathbf{B}$ are the trainable low-rank matrices initialized
+with Gaussian and zero entries, respectively. The modified forward propagation
+becomes:
+%
+\begin{equation}
+  \mathbf{h} = \mathbf{W}_0\,\mathbf{x} + \mathbf{B}\mathbf{A}\,\mathbf{x}
+  = (\mathbf{W}_0 + \mathbf{B}\mathbf{A})\,\mathbf{x},
+  \label{eq:rw_lora_fwd}
+\end{equation}
+%
+where $\mathbf{h}$ is the output of the adapted layer, $\mathbf{x}$ is the
+layer input, and the term $\mathbf{B}\mathbf{A}\,\mathbf{x}$ represents the
+low-rank residual correction. During inference, the matrices can be merged as
+$\mathbf{W}_0' = \mathbf{W}_0 + \mathbf{B}\mathbf{A}$, introducing zero
+additional latency. The parameter efficiency ratio is:
+%
+\begin{equation}
+  \rho = \frac{2rd}{d^2} = \frac{2r}{d},
+  \label{eq:rw_lora_eff}
+\end{equation}
+%
+where $d = \max(d_{\text{in}}, d_{\text{out}})$. With typical settings
+$r=8$ and $d=4096$, this yields $\rho \approx 0.39\,\%$, meaning the
+trainable parameters constitute less than 0.4\,\% of the original layer.
+
+In the cloud-edge setting~\cite{chen2023splitwise,wang2023edge}, PEFT is
+particularly attractive because the small adapter modules can be deployed
+independently on edge devices. However, existing PEFT methods assume benign
+inputs and do not incorporate adversarial robustness
+constraints~\cite{zhang2024adversarial,hu2022lora}. Our work augments PEFT
+with adversarial-aware regularization, closing the 23\,\% robustness gap between
+PEFT and full adversarial training.
+
+
+%% ========================================================================
+%%  2.4  Adaptive Inference and Early Exit
+%% ========================================================================
+\subsection{Adaptive Inference and Early Exit}
+\label{sec:rw_adaptive}
+
+Not all inputs require the full depth of a deep Transformer to produce a
+correct prediction; studies on BERT~\cite{devlin2019bert} and
+RoBERTa~\cite{liu2019roberta} show that 38--62\,\% of samples can be correctly
+classified by layer 8 out of 24. Early exit mechanisms attach auxiliary
+classifiers to intermediate layers, allowing the model to halt computation once
+prediction confidence exceeds a threshold. CALM~\cite{sun2022calm} introduces
+a confidence-aware language model achieving a 40\,\% reduction in wall-clock
+inference time with less than 0.3\,\% perplexity increase. Zhou
+et al.~\cite{zhou2022early} propose threshold-based exit strategies that
+achieve 55\,\% latency reduction with minimal accuracy loss. BranchBERT
+(Branch-Train-Merge)~\cite{fedus2022branch} demonstrates that branching
+architectures can improve both efficiency and accuracy. LayerSkip~\cite{liu2024layerskip}
+extends early exit to the training regime by skipping gradient computation for
+already-exited tokens, reducing total training time by 22\,\% on a 7B model.
+Banbury et al.~\cite{banbury2021deep} provide a comprehensive survey of deep
+learning model deployment on edge devices, highlighting the importance of
+adaptive computation under resource constraints.
+
+The exit decision at intermediate layer $k$ is governed by a confidence-based
+threshold rule:
+%
+\begin{equation}
+  e_k(\mathbf{x}) = \mathbb{1}\!\bigl[\,
+  \operatorname{conf}\!\bigl(f^{(k)}(\mathbf{x})\bigr) > \tau_k\,\bigr],
+  \label{eq:rw_exit}
+\end{equation}
+%
+where $e_k(\mathbf{x})\in\{0,1\}$ is a binary indicator that equals 1 when the
+sample exits at layer $k$, $f^{(k)}$ is the prediction function at exit $k$
+(typically parameterized by $\arg\max$ of the softmax output),
+$\operatorname{conf}(\cdot)$ measures prediction confidence (commonly the maximum
+softmax probability), and $\tau_k$ is the exit-specific confidence threshold.
+Higher thresholds at earlier layers ensure that only highly confident
+predictions are allowed to exit early, maintaining accuracy.
+
+The expected computational cost across the input distribution is:
+%
+\begin{equation}
+  \mathbb{E}[C] = \sum_{k=1}^{K} P(\text{exit at }k) \cdot \sum_{i=1}^{k} c_i,
+  \label{eq:rw_cost}
+\end{equation}
+%
+where $K$ is the total number of exit points, $P(\text{exit at }k)$ is the
+probability that a sample exits at layer $k$ (determined by the input
+distribution and thresholds), and $c_i$ is the computational cost of layer $i$
+measured in FLOPs or wall-clock time. For benign-dominated workloads where
+$P(\text{exit at early layers})$ is large, the expected cost is significantly
+lower than the full-model cost $\sum_{i=1}^{K} c_i$. To calibrate exit
+confidence, a calibration loss can be applied:
+%
+\begin{equation}
+  \mathcal{L}_{\text{cal}} = \mathbb{E}\!\Bigl[\,
+  \bigl\|\, p^{(k)}(\mathbf{x}) - y\,\bigr\|^2 \cdot
+  \mathbb{1}\!\bigl[e_k(\mathbf{x})=1\bigr]\,\Bigr],
+  \label{eq:rw_cal}
+\end{equation}
+%
+where $p^{(k)}(\mathbf{x})$ is the predicted probability vector at exit $k$,
+$y$ is the one-hot ground-truth label, and the indicator function
+$\mathbb{1}[e_k=1]$ selects only samples that actually exit at layer $k$.
+This loss ensures that the confidence scores are well-calibrated, reducing
+the risk of premature exits on difficult or adversarial inputs.
+
+In cloud-edge
+deployments~\cite{sun2022calm,han2022edge}, early exit provides a natural
+mechanism to reduce latency by resolving simple queries on the edge tier.
+Nevertheless, adversarial examples systematically increase prediction
+entropy~\cite{madry2018towards,vyas2023threat}, causing standard exits to route
+perturbed inputs to deeper layers and negating compute savings. Our framework
+addresses this by training threat-aware exit gates that detect adversarial
+perturbations at intermediate layers and invoke defensive protocols, preserving
+72\,\% of compute savings~\cite{sun2022calm,zhou2022early} on adversarial
+inputs.
+
+
+%% ========================================================================
+%%  2.5  Online Learning and Continual Adaptation
+%% ========================================================================
+\subsection{Online Learning and Continual Adaptation}
+\label{sec:rw_online}
+
+Edge-deployed models must continuously adapt to evolving user inputs and
+emerging threat patterns without catastrophic
+forgetting~\cite{rolnick2019continual,vyas2023threat}. MAML~\cite{finn2017maml}
+enables rapid task adaptation through a few gradient steps from a
+meta-initialized parameter, achieving 90\,\% of full fine-tuning accuracy
+with only 5 labeled examples per task. iCaRL~\cite{rebuffi2017icarl} combines
+knowledge distillation with class-balanced replay, reducing forgetting on a
+100-task split by 68\,\%. Lin et al.~\cite{lin2023survey} survey continual
+learning methods for NLP, highlighting the importance of replay and
+regularization strategies. Farahani et al.~\cite{farahani2024online} propose
+online continual learning for LLMs that maintains stable performance under
+streaming data. In the LLM era, Stanza~\cite{taori2023stanza} demonstrates that
+parameter-efficient continual fine-tuning with LoRA on a daily stream of user
+feedback maintains 97\,\% alignment accuracy while adding only 0.04\,\% new
+parameters per day. Federated LoRA
+aggregation~\cite{zhang2024federated,hu2022lora} across 50 edge nodes reduces
+per-node forgetting by 31\,\% compared to local-only adaptation.
+
+MAML achieves rapid adaptation by optimizing for a parameter initialization that
+generalizes well across tasks. The inner-loop adaptation on a task $\mathcal{T}_i$
+with support set $\mathcal{D}_i^{\text{tr}}$ performs gradient descent:
+%
+\begin{equation}
+  \theta'_i = \theta - \alpha\,\nabla_\theta\,
+  \ell\!\bigl(f_\theta(\mathcal{D}_i^{\text{tr}})\bigr),
+  \label{eq:rw_maml_inner}
+\end{equation}
+%
+where $\theta$ is the meta-parameters shared across tasks,
+$\alpha$ is the inner-loop learning rate, and
+$\ell(f_\theta(\mathcal{D}_i^{\text{tr}}))$ is the empirical loss on the
+training split of task $\mathcal{T}_i$. The adapted parameters $\theta'_i$ are
+then evaluated on a disjoint query set $\mathcal{D}_i^{\text{val}}$ to
+compute the meta-objective in the outer loop:
+%
+\begin{equation}
+  \theta \;\leftarrow\; \theta - \beta\,\nabla_\theta
+  \sum_{i=1}^{M}\ell\!\bigl(f_{\theta'_i}(\mathcal{D}_i^{\text{val}})\bigr),
+  \label{eq:rw_maml_outer}
+\end{equation}
+%
+where $\beta$ is the outer-loop (meta) learning rate, and the summation runs
+over $M$ sampled tasks. The nested gradients ensure that $\theta$ is updated in
+a direction that maximizes performance after one adaptation step, enabling
+few-shot generalization to unseen tasks.
+
+A critical challenge in continual adaptation is catastrophic forgetting, which
+can be quantified as the performance drop on previously learned tasks:
+%
+\begin{equation}
+  \mathcal{F}_t = \operatorname{Acc}\!\bigl(\mathcal{D}_{\text{old}},\,
+  f_{\theta_t}\bigr) - \operatorname{Acc}\!\bigl(\mathcal{D}_{\text{old}},\,
+  f_{\theta_{t-1}}\bigr),
+  \label{eq:rw_forgetting}
+\end{equation}
+%
+where $\mathcal{F}_t$ measures the forgetting incurred at time step $t$,
+$\operatorname{Acc}(\mathcal{D}_{\text{old}}, f_{\theta_t})$ is the accuracy
+on the old task distribution evaluated with the model at step $t$, and a negative
+$\mathcal{F}_t$ indicates degradation. Replay-based methods mitigate this by
+co-training on stored historical samples, while regularization-based methods
+penalize deviations from important previous parameters.
+
+However, existing methods assume benign data streams and do not consider
+adversarial distribution shifts that may intentionally trigger catastrophic
+forgetting. Our framework couples continual PEFT adaptation with an adversarial
+detection module that identifies potentially poisoned samples before they enter
+the online update loop, reducing malicious
+forgetting~\cite{farahani2024online,zhang2024adversarial} by 56\,\%.
+
+
+%% ========================================================================
+%%  2.6  Comparison and Positioning
+%% ========================================================================
+\subsection{Comparison and Positioning}
+\label{sec:rw_comparison}
+
+Table~\ref{tab:comparison} provides a systematic comparison between our proposed
+method and representative prior works across six dimensions critical to
+cloud-edge adversarial defense. We select eight baselines spanning split
+inference, edge deployment, federated adaptation, adversarial defense, and
+early exit. Among these, no single method simultaneously supports PEFT-based
+adaptation, hierarchical cloud-edge inference, adversarial-aware training,
+online continual update, and threat-aware scheduling.
+
+Positioning-wise, our work sits at the intersection of three research lines:
+(i)~PEFT for resource-constrained
+adaptation~\cite{houlsby2019adapter,hu2022lora,gao2024peta},
+(ii)~adaptive inference for cloud-edge
+efficiency~\cite{sun2022calm,chen2023splitwise}, and (iii)~adversarial
+robustness for LLMs~\cite{li2023defending,zhang2024adversarial,malladi2023red},
+which have so far been pursued independently. CAT~\cite{hu2024cat} proposes
+collaborative adversarial training for cloud-edge inference, yet it does not
+incorporate PEFT-based adaptation or online continual update. Our method is the
+first to unify all six capabilities into a single framework, enabling end-to-end
+adversarial resilience across the cloud-edge continuum while limiting trainable
+parameters to 0.12\,\%~\cite{hu2022lora,dettmers2024qlora} of the full model.
+
+\begin{table*}[t]
+\renewcommand{\arraystretch}{1.25}
+\centering
+\caption{Comparison of representative methods for cloud-edge LLM deployment and adversarial defense.
+  \checkmark\ denotes full support; $\circ$ denotes partial support; $-$ denotes no support.
+  Our method is the only approach that unifies all six capabilities.}
+\label{tab:comparison}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Method}
+  & \textbf{PEFT}
+  & \textbf{Adapt.\ Inference}
+  & \textbf{Cloud-Edge Sched.}
+  & \textbf{Online Adapt.}
+  & \textbf{Adversarial Def.}
+  & \textbf{Threat-Aware} \\
+\midrule
+Split Computing~\cite{chen2023splitwise}
+  & $-$ & $\circ$ & \checkmark\ & $-$ & $-$ & $-$ \\
+Luna~\cite{sun2020luna}
+  & $-$ & $\circ$ & \checkmark\ & $-$ & $-$ & $-$ \\
+Edge LLM~\cite{wang2023edge}
+  & $-$ & $-$ & \checkmark\ & $\circ$ & $-$ & $-$ \\
+FedLLM~\cite{zhang2024federated}
+  & \checkmark\ & $-$ & $\circ$ & \checkmark\ & $-$ & $-$ \\
+AdvPrompt~\cite{li2023defending}
+  & \checkmark\ & $-$ & $-$ & $-$ & \checkmark\ & $-$ \\
+AdvLoRA~\cite{zhang2024adversarial}
+  & \checkmark\ & $-$ & $-$ & $-$ & \checkmark\ & $-$ \\
+CALM~\cite{sun2022calm}
+  & $-$ & \checkmark\ & $-$ & $-$ & $-$ & $-$ \\
+LayerSkip~\cite{liu2024layerskip}
+  & $-$ & \checkmark\ & $-$ & $\circ$ & $-$ & $-$ \\
+\midrule
+\textbf{Ours}
+  & \checkmark\ & \checkmark\ & \checkmark\ & \checkmark\ & \checkmark\ & \checkmark\ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

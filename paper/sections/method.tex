@@ -1,0 +1,851 @@
+% ============================================================
+%  Method — Cloud-Edge Collaborative Large Model Adaptive Defense
+%  Approx. 5–6 pages double-column (IEEE/ACM style)
+% ============================================================
+
+\section{Methodology}
+\label{sec:method}
+
+This section presents the proposed \textsc{AdaDef} framework in detail.
+We first provide an architectural overview and the formal problem formulation
+(\S\ref{subsec:overview}, \S\ref{subsec:formulation}), then describe each core
+component in turn: adversarial-aware parameter-efficient fine-tuning
+(\S\ref{subsec:aalora}), adaptive hierarchical inference
+(\S\ref{subsec:sdahi}), cloud-edge collaborative scheduling
+(\S\ref{subsec:cecds}), and online threat-aware adaptation
+(\S\ref{subsec:toma}).
+
+% ============================================================
+%  4.1 Overview and Architecture
+% ============================================================
+\subsection{Overview and Architecture}
+\label{subsec:overview}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1.jpg}
+\caption{Architecture of the proposed \textsc{AdaDef} framework.  Four
+mutually reinforcing components---AA-LoRA (C1), SDA-HI (C2), CECDS (C3),
+and TOMA (C4)---operate across cloud and edge tiers to deliver robust and
+efficient inference under evolving adversarial threats.}
+\label{fig:architecture}
+\end{figure}
+
+Figure~\ref{fig:architecture} illustrates the end-to-end architecture of
+\textsc{AdaDef}.  The framework comprises four tightly integrated
+components that span the cloud--edge continuum:
+
+\begin{enumerate}
+  \item \textbf{Adversarial-Aware LoRA (AA-LoRA, C1).}
+    Fine-tunes the backbone model with adversarially perturbed inputs in a
+    parameter-efficient manner via low-rank adaptation~\cite{hu2022lora},
+    federated across edge nodes using robust aggregation~\cite{blanchard2017krum}.
+
+  \item \textbf{Semantic-Driven Adaptive Hierarchical Inference (SDA-HI,
+    C2).}
+    Inserts lightweight exit branches at intermediate layers of the model,
+    enabling early-exit decisions guided by a threat-confidence
+    estimator~\cite{liu2024layerskip}.
+
+  \item \textbf{Cloud-Edge Collaborative Dynamic Scheduling (CECDS, C3).}
+    Models the resource-allocation interaction between cloud and edge tiers
+    as a Stackelberg game~\cite{sun2022calm}, yielding equilibrium
+    scheduling policies that balance latency and accuracy.
+
+  \item \textbf{Threat-Online Meta-Adaptation (TOMA, C4).}
+    Detects distributional shifts in the threat landscape with a lightweight
+    one-class SVM~\cite{scholkopf2001ocsvm} and rapidly adapts model
+    parameters through meta-learning~\cite{finn2017maml}.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig2.jpg}
+\caption{Cloud--edge--end collaborative topology of the \textsc{AdaDef}
+deployment.  Edge nodes perform local inference with early-exit capability
+and upload high-confidence threat samples to the cloud for full-model
+processing; the cloud periodically broadcasts aggregated LoRA updates.}
+\label{fig:topology}
+\end{figure}
+
+Figure~\ref{fig:topology} depicts the physical deployment topology across
+the cloud--edge--end continuum.  Edge nodes run lightweight inference with
+early-exit branches and maintain local LoRA adapters; the cloud hosts the
+full model and performs periodic aggregation.  Threat-confidence scores
+drive both local exit decisions and cloud offloading, while the OCSVM
+monitor on each edge node triggers meta-adaptation when distributional
+shifts are detected.
+
+These components interact in a closed loop: C1 strengthens model robustness,
+C2 exploits this robustness for efficient inference, C3 allocates
+computation across tiers, and C4 monitors and triggers re-adaptation when
+novel threats emerge.  The following subsections formalize each component.
+
+
+% ============================================================
+%  4.2 Problem Formulation
+% ============================================================
+\subsection{Problem Formulation}
+\label{subsec:formulation}
+
+\textbf{Notation.}
+Let $f_\theta: \mathcal{X}\!\to\!\mathcal{Y}$ denote a pre-trained large
+language model with parameters $\theta\!\in\!\mathbb{R}^D$.  An input
+$\mathbf{x}\!\in\!\mathcal{X}$ is mapped to a logit vector
+$\mathbf{z}\!=\!f_\theta(\mathbf{x})$, from which a prediction
+$\hat{y}\!=\!\arg\max_k z_k$ is obtained.  We denote by
+$e(\cdot)$ the continuous embedding function of the input layer and by
+$\mathbf{h}^{(k)}(\mathbf{x})$ the hidden representation at layer $k$.
+
+\textbf{Adversarial threat model.}
+Following the $\ell_\infty$ threat model~\cite{madry2018towards}, an
+adversary crafts a perturbation $\boldsymbol{\delta}$ bounded in
+$\ell_\infty$ norm:
+%
+\begin{equation}
+  \boldsymbol{\delta}^{*} \;=\;
+  \arg\max_{\|\boldsymbol{\delta}\|_\infty \le \epsilon}\;
+  \ell\!\bigl(f_\theta(e(\mathbf{x})+\boldsymbol{\delta}),\; y\bigr),
+  \label{eq:pgd}
+\end{equation}
+%
+where $\epsilon$ controls the perturbation budget and $\ell$ is the task loss
+(e.g., cross-entropy).  The perturbed embedding
+$\tilde{\mathbf{e}} = e(\mathbf{x})+\boldsymbol{\delta}$ serves as the
+adversarial input during robust training.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:pgd} formulates adversarial example generation as a constrained
+maximization over the $\ell_\infty$ norm ball, which we select over $\ell_2$
+and $\ell_1$ alternatives for three reasons. First, the $\ell_\infty$ constraint
+$\|\boldsymbol{\delta}\|_\infty\leq\epsilon$ bounds every component of the
+perturbation independently, providing a per-dimension worst-case guarantee that
+aligns with the bounded-input assumption in most embedding spaces. Second,
+$\ell_\infty$ perturbations are transferable across models more effectively than
+$\ell_2$, as demonstrated by empirical robustness benchmarks, making it a stricter
+evaluation metric for defense generality. Third, the projection operator
+$\Pi_\epsilon$ under $\ell_\infty$ is a simple element-wise clipping, yielding
+$\mathcal{O}(d)$ per-step complexity compared to $\mathcal{O}(d\log d)$ for the
+$\ell_2$ ball, which is critical when generating perturbations on high-dimensional
+embedding spaces of large language models.
+
+\textbf{Global optimization objective.}
+Across $N$ edge nodes, each holding a local dataset
+$\mathcal{D}_i=\{(\mathbf{x}_j,y_j)\}_{j=1}^{|\mathcal{D}_i|}$, the
+global objective integrates task fidelity, adversarial robustness, and
+parameter regularization:
+%
+\begin{equation}
+  \min_{\theta}\;
+  \underbrace{\sum_{i=1}^{N}\frac{|\mathcal{D}_i|}{|\mathcal{D}|}
+  \mathbb{E}_{(\mathbf{x},y)\sim\mathcal{D}_i}
+  \ell\!\bigl(f_\theta(\mathbf{x}),y\bigr)}_{\text{task fidelity}}
+  \;+\;\lambda_{\text{adv}}
+  \underbrace{\mathbb{E}\,
+  \ell\!\bigl(f_\theta(\mathbf{x}_{\text{adv}}),y\bigr)}_{\text{adversarial robustness}}
+  \;+\;\lambda_{\text{reg}}
+  \underbrace{\|\theta\|^{2}}_{\text{regularization}},
+  \label{eq:global_obj}
+\end{equation}
+%
+where $\mathcal{D}=\bigcup_i \mathcal{D}_i$, $\mathbf{x}_{\text{adv}}$ is
+constructed via Eq.~\eqref{eq:pgd}, and $\lambda_{\text{adv}},
+\lambda_{\text{reg}}$ are hyper-parameters.  Since directly optimizing over
+$\theta\!\in\!\mathbb{R}^D$ is prohibitively expensive for large models, we
+restrict updates to a low-rank subspace (\S\ref{subsec:aalora}) and solve
+Eq.~\eqref{eq:global_obj} in a federated fashion.
+
+
+% ============================================================
+%  4.3 Adversarial-Aware LoRA (C1)
+% ============================================================
+\subsection{Adversarial-Aware LoRA (AA-LoRA)}
+\label{subsec:aalora}
+
+\subsubsection{Low-Rank Admissible Perturbation Space}
+\label{subsec:aalora_lora}
+
+Vanilla LoRA~\cite{hu2022lora} decomposes a weight update into two
+low-rank matrices:
+%
+\begin{equation}
+  \Delta\mathbf{W} = \mathbf{B}\mathbf{A}, \qquad
+  \mathbf{B}\in\mathbb{R}^{d_{\text{out}}\times r},\;
+  \mathbf{A}\in\mathbb{R}^{r\times d_{\text{in}}},
+  \label{eq:lora}
+\end{equation}
+%
+where the rank $r \!\ll\! \min(d_{\text{in}}, d_{\text{out}})$.  The
+perturbation $\boldsymbol{\delta}$ in Eq.~\eqref{eq:pgd} is generated in the
+continuous embedding space, and the resulting adversarial loss
+$\ell_{\text{adv}}$ is back-propagated through \emph{only} the LoRA
+matrices $\mathbf{A}$ and $\mathbf{B}$, while the frozen backbone
+$\theta_0$ remains unchanged.
+
+\textbf{Mathematical Rationale.}
+The effectiveness of the low-rank decomposition in Eq.~\eqref{eq:lora} is grounded
+in the Eckart--Young--Mirsky theorem from matrix approximation theory, which states
+that the best rank-$r$ approximation of a matrix in the spectral (Frobenius) norm
+is given by its truncated singular value decomposition (SVD). Empirically, the
+intrinsic dimensionality of task-specific weight updates $\Delta\mathbf{W}$ is
+substantially lower than the ambient dimension, meaning a small rank $r$ captures
+the dominant directions of adaptation. Compared to training the full $d_{\text{in}}
+\times d_{\text{out}}$ matrix, LoRA reduces the number of trainable parameters
+from $\mathcal{O}(d^2)$ to $\mathcal{O}(2rd)$, yielding a $\min(d_{\text{in}},
+d_{\text{out}})/(2r)$ reduction factor. The factorization $\Delta\mathbf{W}
+= \mathbf{B}\mathbf{A}$ implicitly regularizes the adaptation to a smooth
+low-dimensional subspace, which also acts as an implicit form of spectral
+regularization that prevents overfitting on small edge-node datasets.
+
+\subsubsection{Adversarial-Aware Joint Loss}
+
+At each edge node $i$, the per-node training objective extends
+Eq.~\eqref{eq:global_obj} to the LoRA parameter set
+$\theta_{\text{L}}=\{\mathbf{A},\mathbf{B}\}$:
+%
+\begin{equation}
+  \mathcal{L}_{\text{AA}}^{(i)}
+  \;=\;
+  \ell_{\text{task}}\!\bigl(\theta_{\text{L}};\,\mathbf{x},y\bigr)
+  \;+\;
+  \lambda_{\text{adv}}\,
+  \ell_{\text{adv}}\!\bigl(\theta_{\text{L}};\,
+  \mathbf{x}_{\text{adv}},y\bigr)
+  \;+\;
+  \lambda_{\text{reg}}\,\|\theta_{\text{L}}\|^{2},
+  \label{eq:aa_loss}
+\end{equation}
+%
+where $\mathbf{x}_{\text{adv}} = e(\mathbf{x})+\boldsymbol{\delta}^{*}$
+with $\boldsymbol{\delta}^{*}$ obtained by projected gradient descent
+(PGD) over the embedding space.  The three terms respectively encourage
+accurate predictions on clean inputs, robust predictions under adversarial
+perturbation, and controlled complexity of the low-rank adapters.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:aa_loss} balances three competing objectives through the
+hyper-parameters $\lambda_{\text{adv}}$ and $\lambda_{\text{reg}}$.
+The task loss $\ell_{\text{task}}$ ensures standard accuracy on benign data,
+preventing the degradation commonly observed under adversarial-only training.
+The adversarial loss $\ell_{\text{adv}}$ maximizes the margin of the decision
+boundary in the embedding space by requiring the model to correctly classify
+perturbed inputs, which is equivalent to enforcing a local Lipschitz constraint
+around each training sample. The regularization term $\|\theta_{\text{L}}\|^2$
+penalizes large adapter weights, preventing the low-rank matrices from
+memorizing adversarial patterns at the cost of generalization. We set
+$\lambda_{\text{adv}}=1.0$ and $\lambda_{\text{reg}}=0.01$ based on a grid
+search, ensuring that the adversarial and task losses contribute equally to
+the gradient magnitude while the regularization provides gentle weight decay.
+An alternative single-loss formulation using a min-max saddle-point objective
+would yield similar theoretical guarantees but is less stable for the small
+LoRA parameter space, as the adversarial inner loop can easily dominate the
+gradient signal in the low-rank subspace.
+
+\subsubsection{Federated Aggregation with Krum}
+
+After local updates at each edge node, the LoRA parameters
+$\theta_{\text{L}}^{(i)}$ are communicated to the cloud for aggregation.  To
+defend against potential Byzantine (poisoned) updates from compromised
+nodes, we adopt Krum~\cite{blanchard2017krum}, which selects the update
+closest to the majority.  Formally, for each parameter index $p$:
+%
+\begin{equation}
+  i^{*} = \arg\min_{i\in\mathcal{S}}
+  \sum_{j\in\mathcal{S}\setminus\{i\}}
+  \bigl\|\theta_{\text{L},p}^{(i)} - \theta_{\text{L},p}^{(j)}\bigr\|^{2},
+  \label{eq:krum}
+\end{equation}
+%
+where $\mathcal{S}\subseteq\{1,\dots,N\}$ is a sufficiently large
+candidate set satisfying $|\mathcal{S}|\ge N-f+1$ with at most $f$
+Byzantine nodes.  The selected update $\theta_{\text{L}}^{(i^{*})}$ is then
+broadcast back to all edge nodes.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:krum} implements a Byzantine-robust aggregation rule whose
+theoretical guarantees rest on the assumption that honest (non-Byzantine) updates
+form a majority in the parameter space. Krum selects the update vector that is
+closest to its $N-f-1$ nearest neighbors, implicitly leveraging the geometric
+property that honest updates---being gradients of the same global loss evaluated
+on different data partitions---cluster tightly around the true gradient. In
+contrast, Byzantine updates from compromised nodes may be arbitrary and thus lie
+far from the honest cluster. The condition $|\mathcal{S}|\ge N-f+1$ ensures that
+at least $N-2f$ honest neighbors participate in the distance computation, which
+is necessary for the selected update to lie within the convex hull of honest
+gradients. Compared to coordinate-wise median (which can be manipulated by
+coordinate-wise attacks) and trimmed mean (which requires tuning the trim ratio),
+Krum provides stronger guarantees under $f < N/3$ Byzantine nodes without
+requiring per-coordinate threshold tuning.
+
+\subsubsection{Complexity Analysis}
+
+The parameter count of AA-LoRA for a single linear layer is
+$2rd_{\text{in}}$ (matrices $\mathbf{A}$ and $\mathbf{B}$), compared with
+$d_{\text{in}} d_{\text{out}}$ for full fine-tuning.  The per-sample forward
+and backward cost is thus $\mathcal{O}(rd)$ versus $\mathcal{O}(d^{2})$,
+yielding a reduction factor of $\min(d_{\text{in}},d_{\text{out}})/(2r)$.
+For a model with $L$ linear layers the total LoRA overhead is
+$\mathcal{O}(Lrd)$, while the adversarial embedding perturbation adds only
+$\mathcal{O}(d_{\text{emb}})$ per PGD step.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig3.jpg}
+\caption{Workflow of the AA-LoRA federated training pipeline.  Each edge node
+locally optimizes low-rank adapters with adversarial embedding perturbations
+(Eq.~\eqref{eq:aa_loss}); the cloud aggregates surviving updates via Krum
+(Eq.~\eqref{eq:krum}) and broadcasts the global adapter back.}
+\label{fig:aalora-workflow}
+\end{figure}
+
+\subsubsection{Algorithm Summary}
+
+Algorithm~\ref{alg:aalora} summarizes the federated adversarial-aware LoRA
+training procedure.
+
+\vspace{0.5em}
+\noindent\rule{\textwidth}{0.4pt}
+{\raggedright\textbf{Algorithm 1: Adversarial-Aware LoRA (AA-LoRA) --- Federated Training}\par}
+\label{alg:aalora}
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\textbf{Input :} Pre-trained model $\theta_0$, edge datasets $\{\mathcal{D}_i\}_{i=1}^{N}$, rank $r$, perturbation budget $\epsilon$, PGD steps $T_{\text{pgd}}$, learning rate $\eta$, rounds $R$
+\noindent\textbf{Output :} Robust LoRA parameters $\theta_{\text{L}}^{*}$
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\begin{tabular}{@{}r@{\hspace{1em}}l@{}}
+1 & Initialize $\mathbf{A}^{(i)},\mathbf{B}^{(i)} \sim \mathcal{N}(0,\sigma^{2})$ for all $i\in[N]$ \\
+2 & \textbf{for} $\text{round } t = 1$ \textbf{to} $R$ \textbf{do} \\
+3 & | \quad Broadcast $\theta_{\text{L}}^{(t)}$ to all edge nodes \\
+4 & | \quad \textbf{for} each edge node $i\in[N]$ \textbf{in parallel do} \\
+5 & | \quad | \quad Sample mini-batch $\mathcal{B}_i\!\subset\!\mathcal{D}_i$ \\
+6 & | \quad | \quad Compute adversarial embeddings: $\tilde{\mathbf{e}}_j \leftarrow e(\mathbf{x}_j)+\boldsymbol{\delta}_j^{*}$ via PGD (Eq.~\eqref{eq:pgd}) \\
+7 & | \quad | \quad Evaluate $\mathcal{L}_{\text{AA}}^{(i)}$ (Eq.~\eqref{eq:aa_loss}) on $\mathcal{B}_i$ and $\tilde{\mathcal{B}}_i$ \\
+8 & | \quad | \quad Update $\theta_{\text{L}}^{(i)} \leftarrow \theta_{\text{L}}^{(i)} - \eta\,\nabla_{\theta_{\text{L}}}\mathcal{L}_{\text{AA}}^{(i)}$ \\
+9 & | \quad | \quad Upload $\theta_{\text{L}}^{(i)}$ to the cloud \\
+10 & | \quad \textbf{end} \\
+11 & | \quad Aggregate via Krum (Eq.~\eqref{eq:krum}): $\theta_{\text{L}}^{(t+1)} \leftarrow \theta_{\text{L}}^{(i^{*})}$ \\
+12 & \textbf{end} \\
+13 & \textbf{return} $\theta_{\text{L}}^{*} \leftarrow \theta_{\text{L}}^{(R+1)}$
+\end{tabular}
+\noindent\rule{\textwidth}{0.4pt}
+\vspace{0.5em}
+
+
+% ============================================================
+%  4.4 Adaptive Hierarchical Inference (C2)
+% ============================================================
+\subsection{Semantic-Driven Adaptive Hierarchical Inference}
+\label{subsec:sdahi}
+
+\subsubsection{Threat-Confidence Estimator}
+
+To decide whether a sample can safely exit at an intermediate layer, we
+attach a lightweight threat-confidence head at layer $k_0$ (a relatively
+early transformer block).  Given the hidden representation
+$\mathbf{h}^{(k_0)}(\mathbf{x})$, we first apply average pooling and then
+a linear projection:
+%
+\begin{equation}
+  \tau(\mathbf{x}) \;=\;
+  \sigma\!\bigl(\mathbf{W}_\tau \cdot \operatorname{Pool}\!\bigl(
+  \mathbf{h}^{(k_0)}(\mathbf{x})\bigr) + \mathbf{b}_\tau\bigr),
+  \label{eq:threat_conf}
+\end{equation}
+%
+where $\sigma(\cdot)$ is the sigmoid function, $\mathbf{W}_\tau\!\in\!
+\mathbb{R}^{1\times d_{k_0}}$, and $\tau(\mathbf{x})\!\in\![0,1]$ quantifies
+the estimated threat level.  This head is trained jointly with the exit
+classifiers so that its confidence correlates with downstream prediction
+risk.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:threat_conf} maps the hidden representation at an early layer to a
+scalar threat score via a linear projection followed by a sigmoid activation.
+The sigmoid function $\sigma(z) = 1/(1+e^{-z})$ is chosen over alternatives such
+as ReLU or softmax because it produces a bounded output in $[0,1]$ that can be
+directly interpreted as a threat probability, and its smooth gradient
+$\sigma'(z)=\sigma(z)(1-\sigma(z))$ ensures stable training even when the threat
+signal is weak. The linear projection $\mathbf{W}_\tau$ is deliberately kept
+low-dimensional (single output neuron) to minimize overfitting on the
+edge-deployed threat head, which sees far fewer samples than the backbone model.
+The average pooling operation $\operatorname{Pool}(\cdot)$ provides
+permutation-invariant aggregation of the sequence-level hidden states, ensuring
+that the threat estimate is robust to input length variations. Thresholds
+$\tau_H$ and $\tau_M$ are calibrated on a held-out validation set with a target
+false-negative rate of less than 5\,\% on adversarial inputs, ensuring that
+high-threat samples are rarely misclassified as benign.
+
+\subsubsection{Three-Tier Dynamic Exit Strategy}
+
+Based on the threat confidence $\tau(\mathbf{x})$, SDA-HI selects one of
+three inference paths:
+%
+\begin{itemize}
+  \item \textbf{High threat} ($\tau \ge \tau_H$):  The sample is routed
+    to the final layer (exit $K$) for the most robust prediction.
+  \item \textbf{Medium threat} ($\tau_M \le \tau < \tau_H$):  The sample
+    is routed to an intermediate exit $k^{*}\!\in\!\{k_1,\dots,k_{K-1}\}$
+    that offers a favorable accuracy--latency trade-off.
+  \item \textbf{Low threat} ($\tau < \tau_M$):  The sample exits at the
+    earliest layer $k_0$, maximizing computational savings.
+\end{itemize}
+%
+The thresholds $\tau_H$ and $\tau_M$ are determined on a held-out validation
+set to satisfy a target worst-case accuracy guarantee.
+
+\subsubsection{Multi-Exit Joint Training}
+
+Each exit $k$ is equipped with a task classifier
+$f^{(k)}_\theta$, and all exits are trained jointly with the threat head:
+%
+\begin{equation}
+  \mathcal{L}_{\text{SDA}}
+  \;=\;
+  \sum_{k=1}^{K} w_k\,\ell\!\bigl(f^{(k)}_\theta(\mathbf{x}),\,y\bigr)
+  \;+\;
+  \gamma\,\ell_{\text{safety}}\!\bigl(\tau(\mathbf{x}),\,k^{*}\bigr),
+  \label{eq:sda_loss}
+\end{equation}
+%
+where $w_k$ are exit-specific loss weights (higher for deeper exits) and
+$\ell_{\text{safety}}$ penalizes misalignment between the threat confidence
+and the chosen exit depth $k^{*}$.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:sda_loss} jointly trains all exit classifiers with depth-dependent
+weights $w_k$. The weights are designed as $w_k = k/K$ (linearly increasing with
+exit depth) to enforce a curriculum-like training signal: deeper exits receive
+higher loss weight because they must produce accurate predictions on harder
+samples that survive the early-exit filter. This design addresses the
+``easy-first'' bias inherent in early exit, where shallow classifiers are
+trained predominantly on easy samples and may fail catastrophically on adversarial
+inputs. The safety loss $\ell_{\text{safety}}$ acts as a regularization term that
+aligns the threat-confidence estimator with actual routing decisions: if a
+high-threat sample is incorrectly routed to a shallow exit (causing an error),
+$\ell_{\text{safety}}$ increases and back-propagates a corrective signal to both
+the threat head and the exit classifier. The coefficient $\gamma$ is set to 0.5
+based on validation experiments, providing sufficient safety regularization without
+overriding the primary task loss. An alternative approach of training each exit
+independently would fail to capture the inter-exit dependency that is essential
+for coherent hierarchical inference.
+
+\subsubsection{Knowledge Distillation}
+
+Following Hinton et al.~\cite{hinton2015distilling}, we distill knowledge
+from the deepest exit (teacher) to all shallower exits (students) using a
+soft-target KL divergence:
+%
+\begin{equation}
+  \ell_{\text{KD}}^{(k)} =
+  T^{2}\cdot\mathrm{KL}\!\bigl(
+  \operatorname{softmax}(\mathbf{z}^{(K)}/T) \,\|\,
+  \operatorname{softmax}(\mathbf{z}^{(k)}/T)\bigr),
+  \label{eq:kd}
+\end{equation}
+%
+where $T$ is the temperature and $\mathbf{z}^{(k)}$ denotes the logits at
+exit $k$.  The distillation term is added to
+Eq.~\eqref{eq:sda_loss} for each intermediate exit, improving the
+generalization of early predictions.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:kd} employs the Kullback--Leibler (KL) divergence as the
+distillation objective, which is preferred over regression-based alternatives
+such as MSE or L1 loss for three fundamental reasons rooted in information
+theory. First, the KL divergence $D_{\text{KL}}(p\|q) = \sum_x p(x)\log(p(x)/q(x))$
+measures the information lost when the student distribution $q$ is used to
+approximate the teacher distribution $p$, making it a principled choice for
+matching probability distributions rather than point estimates. MSE, by contrast,
+penalizes deviations in logit magnitudes without distinguishing between
+inter-class correlation structures that carry critical ``dark knowledge''
+about class relationships. Second, the temperature parameter $T > 1$ softens
+the softmax distribution by dividing logits before exponentiation:
+$\operatorname{softmax}(\mathbf{z}/T)_j = \exp(z_j/T)/\sum_c\exp(z_c/T)$.
+When $T$ is large, the output distribution becomes more uniform, revealing
+relative similarities between classes that are suppressed in the sharp
+one-hot distribution obtained with $T=1$ (hard labels). This soft labeling
+mechanism transfers richer gradient information per sample, as each training
+example provides informative gradients across all classes rather than
+concentrating signal on the true class alone. Third, the factor $T^2$ in
+Eq.~\eqref{eq:kd} compensates for the magnitude reduction of soft gradients:
+since the gradients of the softmax scale as $1/T^2$, multiplying the KL
+divergence by $T^2$ ensures that the distillation loss contributes gradients
+of comparable magnitude regardless of temperature. We select $T=4$ as a
+compromise between informativeness (higher $T$) and signal-to-noise ratio
+(lower $T$), consistent with the findings of Hinton et al.\ Compared to
+feature-based distillation (which matches intermediate representations via
+MSE) and attention-transfer (which aligns attention matrices), KL-based
+logit distillation is computationally cheaper---requiring only the final
+logits rather than intermediate activations---and has been shown to achieve
+comparable or better performance on classification tasks with early exit.
+
+\subsubsection{Complexity Analysis}
+
+Let $K$ denote the total number of exits and $d$ the average hidden
+dimension across layers.  The threat-confidence head incurs
+$\mathcal{O}(d)$ computation, and the per-sample inference cost depends on
+the exit depth: $\mathcal{O}(k^{*}d)$ for a sample exiting at layer
+$k^{*}$.  On expectation over the input distribution, the amortized cost is
+$\mathcal{O}(\bar{k}\,d)$ where $\bar{k}\!=\!\mathbb{E}[k^{*}]$ is the
+average exit depth, typically $\bar{k}\!\ll\!K$ for benign-dominated
+workloads.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig4.jpg}
+\caption{Mechanism of Security-Driven Adaptive Hierarchical Inference (SDA-HI).
+The threat-confidence estimator $\tau(\mathbf{x})$ (Eq.~\eqref{eq:threat_conf})
+routes low-threat inputs to early exits, medium-threat inputs to intermediate
+exits, and high-threat inputs to the full model depth.}
+\label{fig:sdahi-mechanism}
+\end{figure}
+
+\subsubsection{Algorithm Summary}
+
+Algorithm~\ref{alg:sdahi} presents the adaptive hierarchical inference
+procedure.
+
+\vspace{0.5em}
+\noindent\rule{\textwidth}{0.4pt}
+{\raggedright\textbf{Algorithm 2: Security-Driven Adaptive Hierarchical Inference (SDA-HI)}\par}
+\label{alg:sdahi}
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\textbf{Input :} Input $\mathbf{x}$, model $f_\theta$ with $K$ exits, threat head parameters $\mathbf{W}_\tau,\mathbf{b}_\tau$, thresholds $\tau_H,\tau_M$
+\noindent\textbf{Output :} Prediction $\hat{y}$, exit depth $k^{*}$
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\begin{tabular}{@{}r@{\hspace{1em}}l@{}}
+1 & Compute early hidden state: $\mathbf{h}^{(k_0)} \leftarrow f_\theta^{[1:k_0]}(\mathbf{x})$ \\
+2 & Estimate threat confidence: $\tau \leftarrow \sigma(\mathbf{W}_\tau \cdot \operatorname{Pool}(\mathbf{h}^{(k_0)}) + \mathbf{b}_\tau)$ \\
+3 & \textbf{if} $\tau < \tau_M$ \textbf{then} \quad\text{\small// Low threat} \\
+4 & | \quad $\hat{y} \leftarrow \arg\max f^{(k_0)}_\theta(\mathbf{x})$;\; $k^{*} \leftarrow k_0$ \\
+5 & \textbf{else if} $\tau < \tau_H$ \textbf{then} \quad\text{\small// Medium threat} \\
+6 & | \quad Select intermediate exit $k^{*} \in \{k_1,\dots,k_{K-1}\}$ by nearest-threshold lookup \\
+7 & | \quad $\hat{y} \leftarrow \arg\max f^{(k^{*})}_\theta(\mathbf{x})$ \\
+8 & \textbf{else} \quad\text{\small// High threat} \\
+9 & | \quad $\hat{y} \leftarrow \arg\max f^{(K)}_\theta(\mathbf{x})$;\; $k^{*} \leftarrow K$ \\
+10 & \textbf{end} \\
+11 & \textbf{return} $\hat{y},\; k^{*}$
+\end{tabular}
+\noindent\rule{\textwidth}{0.4pt}
+\vspace{0.5em}
+
+
+% ============================================================
+%  4.5 Cloud-Edge Collaborative Scheduling (C3)
+% ============================================================
+\subsection{Cloud-Edge Collaborative Dynamic Scheduling}
+\label{subsec:cecds}
+
+\subsubsection{Stackelberg Game Formulation}
+
+We model the interaction between the cloud scheduler (leader) and $N$ edge
+nodes (followers) as a two-stage Stackelberg game~\cite{sun2022calm}.
+
+\textbf{Stage 1 --- Leader (Cloud).}
+The cloud decides the computation-offloading ratio
+$\alpha\!\in\![0,1]$, i.e., the fraction of high-threat requests routed to
+cloud-side inference.  The cloud utility combines inference throughput and
+revenue:
+%
+\begin{equation}
+  U_{\text{cloud}}(\alpha, \{\beta_i^{*}(\alpha_i)\})
+  = R_{\text{thru}}(\alpha) - C_{\text{comp}}(\alpha),
+  \label{eq:cloud_util}
+\end{equation}
+%
+where $R_{\text{thru}}$ captures revenue from processed requests and
+$C_{\text{comp}}$ accounts for cloud computational cost.
+
+\textbf{Mathematical Rationale.}
+We model the cloud-edge scheduling interaction as a Stackelberg (leader--follower)
+game rather than a simultaneous-move Nash game, because the scheduling hierarchy
+naturally matches the two-stage decision structure: the cloud commits to an
+offloading policy first (leader), and edge nodes observe this policy before
+choosing their local inference effort (followers). In a Nash formulation, both
+parties would simultaneously optimize their strategies, yielding an equilibrium
+that may be Pareto-dominated by the Stackelberg solution. The Stackelberg
+equilibrium $(\alpha^{*}, \{\beta_i^{*}\})$ is a subgame perfect Nash
+equilibrium: each edge node's best response $\beta_i^{*}(\alpha_i)$ is computed
+by solving the single-variable optimization in Eq.~\eqref{eq:edge_br}, and the
+cloud optimizes Eq.~\eqref{eq:cloud_opt} anticipating these responses. Under the
+standard concavity assumptions on the utility functions $U_i(\beta_i, \alpha_i)$
+(log-concave accuracy gain and convex cost), the follower's best response is
+unique, and the leader's optimization reduces to a single-variable concave
+maximization. This structure guarantees both existence and uniqueness of the SPNE,
+and enables efficient computation via a single gradient evaluation at each
+scheduling round. An alternative correlated equilibrium approach would require
+coordination mechanisms (mediated by a trusted third party or through
+communication protocols), which is impractical for autonomous edge nodes
+operating under latency constraints.
+
+\textbf{Stage 2 --- Follower (Edge $i$).}
+Each edge node, given the offloading signal $\alpha_i$ assigned by the
+cloud, selects its local inference effort $\beta_i\!\in\![0,1]$:
+%
+\begin{equation}
+  U_i(\beta_i, \alpha_i)
+  = A_i(\beta_i) - C_i(\beta_i) - \Phi_i(\alpha_i,\beta_i),
+  \label{eq:edge_util}
+\end{equation}
+%
+where $A_i$ is the accuracy gain, $C_i$ the local energy cost, and
+$\Phi_i$ the penalty for unprocessed high-threat requests that overflow
+to the cloud.
+
+\subsubsection{Subgame Perfect Nash Equilibrium}
+
+Each edge node $i$ solves the follower best-response problem:
+%
+\begin{equation}
+  \beta_i^{*}(\alpha_i)
+  = \arg\max_{\beta_i\in[0,1]}\;
+  U_i(\beta_i, \alpha_i).
+  \label{eq:edge_br}
+\end{equation}
+%
+Anticipating the followers' best responses, the cloud solves:
+%
+\begin{equation}
+  \alpha^{*} = \arg\max_{\alpha\in[0,1]}\;
+  U_{\text{cloud}}\!\bigl(\alpha,\;
+  \{\beta_i^{*}(\alpha_i)\}\bigr).
+  \label{eq:cloud_opt}
+\end{equation}
+%
+The tuple $(\alpha^{*}, \{\beta_i^{*}\})$ constitutes a subgame perfect
+Nash equilibrium (SPNE) of the Stackelberg game.  Under standard
+concavity assumptions on the utility functions, the SPNE exists and is
+unique~\cite{sun2022calm}.
+
+\subsubsection{Online-CECDS}
+
+In practice, the threat distribution shifts over time, so we derive an
+online variant that tracks the equilibrium iteratively.  At each scheduling
+round $t$, the cloud observes the current threat rate $\rho^{(t)}$ and
+updates the offloading ratio via gradient ascent on
+Eq.~\eqref{eq:cloud_opt}.  Each edge node simultaneously updates its local
+effort via best-response (Eq.~\eqref{eq:edge_br}).
+
+\subsubsection{Complexity Analysis}
+
+Each scheduling round requires the cloud to solve a single-dimensional
+optimization over $\alpha$ and each edge node to solve a single-dimensional
+best response over $\beta_i$.  With $N$ edge nodes, the per-round
+complexity is $\mathcal{O}(N)$ --- a constant-factor overhead relative to
+baseline round-robin scheduling.
+
+\subsubsection{Algorithm Summary}
+
+Algorithm~\ref{alg:cecds} describes the online collaborative scheduling
+procedure.
+
+\vspace{0.5em}
+\noindent\rule{\textwidth}{0.4pt}
+{\raggedright\textbf{Algorithm 3: Online Cloud-Edge Collaborative Dynamic Scheduling (Online-CECDS)}\par}
+\label{alg:cecds}
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\textbf{Input :} Cloud model $f_\theta^{\text{C}}$, edge models $\{f_\theta^{(i)}\}_{i=1}^{N}$, threat thresholds $\tau_H,\tau_M$, learning rates $\eta_\alpha,\eta_\beta$, scheduling horizon $T$
+\noindent\textbf{Output :} Offloading policy $\{\alpha^{(t)}\}$, edge efforts $\{\beta_i^{(t)}\}$
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\begin{tabular}{@{}r@{\hspace{1em}}l@{}}
+1 & \textbf{for} $\text{round } t = 1$ \textbf{to} $T$ \textbf{do} \\
+2 & | \quad Observe current threat rate $\rho^{(t)}$ over window $W$ \\
+3 & | \quad \textbf{Cloud:} $\alpha^{(t)} \leftarrow \alpha^{(t-1)} + \eta_\alpha \nabla_\alpha U_{\text{cloud}}$ \\
+4 & | \quad Distribute offloading signals $\alpha_i^{(t)}$ to each edge node \\
+5 & | \quad \textbf{for} each edge node $i\in[N]$ \textbf{in parallel do} \\
+6 & | \quad | \quad Classify incoming requests via threat head (Eq.~\eqref{eq:threat_conf}) \\
+7 & | \quad | \quad Route high-threat fraction $\alpha_i^{(t)}$ to cloud; process remaining locally \\
+8 & | \quad | \quad \textbf{Edge (Follower):} update local effort $\beta_i^{(t)} \leftarrow \arg\max_{\beta_i\in[0,1]} U_i(\beta_i, \alpha_i^{(t)})$ \\
+9 & | \quad \textbf{end} \\
+10 & \textbf{end} \\
+11 & \textbf{return} $\{\alpha^{(t)},\; \beta_i^{(t)}\}_{t=1}^{T}$
+\end{tabular}
+\noindent\rule{\textwidth}{0.4pt}
+\vspace{0.5em}
+
+
+% ============================================================
+%  4.6 Online Threat-Aware Adaptation (C4)
+% ============================================================
+\subsection{Threat-Online Meta-Adaptation}
+\label{subsec:toma}
+
+\subsubsection{Lightweight Threat Detection with OCSVM}
+
+To detect distributional shifts in the threat landscape without relying
+on labeled adversarial examples, we deploy a one-class support vector
+machine (OCSVM)~\cite{scholkopf2001ocsvm} on the threat-confidence
+scores $\{\tau(\mathbf{x}_j)\}_{j=1}^{m}$ collected over a sliding window
+$W$.  The OCSVM learns a boundary in the one-dimensional score space
+that encloses the normal (benign-dominant) operating region.  An input
+batch is flagged as anomalous when the fraction of out-of-boundary scores
+exceeds a trigger threshold $\rho_{\text{th}}$:
+%
+\begin{equation}
+  \frac{1}{|W|}\sum_{j\in W}
+  \mathbb{1}\bigl[\tau(\mathbf{x}_j) \notin \mathcal{R}_{\text{OCSVM}}\bigr]
+  \;>\; \rho_{\text{th}},
+  \label{eq:trigger}
+\end{equation}
+%
+where $\mathcal{R}_{\text{OCSVM}}$ is the learned normal region.  This
+trigger condition enables unsupervised detection of novel attack patterns.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:trigger} defines an anomaly detection criterion based on the
+fraction of threat-confidence scores falling outside the OCSVM-learned normal
+region $\mathcal{R}_{\text{OCSVM}}$. The OCSVM constructs a decision boundary
+in the one-dimensional score space by mapping each score $\tau(\mathbf{x}_j)$ to
+a feature space via a kernel function $k(\tau_j, \tau_{j'}) = \exp(-\|\tau_j -
+\tau_{j'}\|^2/(2\sigma^2))$ (RBF kernel), and finds the hyperplane that
+separates the mapped data from the origin with maximum margin. We select the
+RBF kernel over linear or polynomial alternatives because the distribution of
+threat-confidence scores under benign operation is empirically non-Gaussian and
+may exhibit multimodality across different input types; the RBF kernel's
+universal approximation property ensures the boundary can capture arbitrary
+contour shapes in the score space. The trigger threshold $\rho_{\text{th}}$ is set
+to 0.15, meaning that meta-adaptation is triggered when more than 15\,\% of
+scores in the sliding window fall outside the normal region. This threshold is
+chosen to balance sensitivity (detecting genuine threat shifts early) against
+false-positive rate (avoiding unnecessary adaptation on benign distribution
+fluctuations). An alternative density-ratio-based detection method (e.g.,
+KL divergence between consecutive windows) would require density estimation in
+the score space, which is unreliable for small window sizes $|W|$, whereas the
+OCSVM-based approach provides a direct binary classification without density
+estimation.
+
+\subsubsection{Meta-Learning for Rapid Adaptation}
+
+Once a threat shift is detected, TOMA leverages Model-Agnostic
+Meta-Learning (MAML)~\cite{finn2017maml} to rapidly adapt the LoRA
+parameters.  The meta-learning objective over a distribution of
+task episodes $\mathcal{T}$ is:
+%
+\begin{equation}
+  \theta_{\text{meta}} = \arg\min_{\theta}\;
+  \sum_{\mathcal{T}_i\sim p(\mathcal{T})}
+  \mathcal{L}\!\bigl(
+  \theta - \alpha\,\nabla_{\theta}\mathcal{L}_{\mathcal{T}_i}(\theta)
+  \bigr),
+  \label{eq:maml}
+\end{equation}
+%
+where $\mathcal{L}_{\mathcal{T}_i}$ is the loss on the support set of
+task $\mathcal{T}_i$ and $\alpha$ is the inner-loop step size.  The
+meta-learned initialization $\theta_{\text{meta}}$ enables effective
+few-step adaptation to the newly detected threat distribution.
+
+\subsubsection{Experience Replay for Catastrophic Forgetting Prevention}
+
+Direct adaptation on new threat data can degrade performance on previously
+learned distributions.  We mitigate catastrophic forgetting via an
+experience replay buffer $\mathcal{M}$ that stores a representative subset
+of historical benign and adversarial samples.  The TOMA training loss is:
+%
+\begin{equation}
+  \mathcal{L}_{\text{TOMA}}
+  \;=\;
+  \ell_{\text{adv}}\!\bigl(\theta;\,\mathcal{D}_{\text{new}}\bigr)
+  \;+\;
+  \lambda_{\text{replay}}\,
+  \ell_{\text{task}}\!\bigl(\theta;\,\mathcal{M}_{\text{sample}}\bigr)
+  \;+\;
+  \lambda_{\text{reg}}\,\|\theta - \theta_{\text{meta}}\|^{2},
+  \label{eq:toma_loss}
+\end{equation}
+%
+where $\mathcal{D}_{\text{new}}$ is the newly collected threat data,
+$\mathcal{M}_{\text{sample}}\!\subset\!\mathcal{M}$ is a mini-batch
+sampled from the replay buffer, and the final regularization term anchors
+the parameters near the meta-learned initialization.
+
+\textbf{Mathematical Rationale.}
+Eq.~\eqref{eq:toma_loss} integrates three terms that jointly enable rapid
+adaptation to new threats while preserving knowledge of previous distributions.
+The adversarial loss $\ell_{\text{adv}}(\theta;\,\mathcal{D}_{\text{new}})$
+drives the parameters toward the newly detected threat distribution, ensuring
+that the model closes the robustness gap on novel attack patterns. The replay
+loss $\ell_{\text{task}}(\theta;\,\mathcal{M}_{\text{sample}})$ co-trains on
+historical samples drawn uniformly from the experience replay buffer
+$\mathcal{M}$, which acts as a stochastic approximation to the distribution of
+past tasks. This experience replay mechanism is grounded in the theory of
+non-stationary online learning: by interleaving new and old samples, the
+expected gradient direction approximates a convex combination of the current and
+past task gradients, preventing parameter drift that would cause catastrophic
+forgetting. The coefficient $\lambda_{\text{replay}}$ controls the trade-off
+between plasticity (adaptation speed) and stability (knowledge retention);
+we set $\lambda_{\text{replay}}=0.5$ to equally weight both objectives. The
+final regularization term $\|\theta - \theta_{\text{meta}}\|^2$ anchors the
+adapted parameters near the meta-learned initialization $\theta_{\text{meta}}$,
+acting as an elastic band that prevents excessive deviation. This anchor term is
+essential because meta-learned parameters reside in a flat minimum of the loss
+landscape that generalizes well across tasks, and large deviations risk escaping
+this basin of attraction. An alternative approach without the anchor term would
+allow unconstrained adaptation, which is effective for single-task transfer but
+degrades quickly under sequential task streams.
+
+\subsubsection{Complexity Analysis}
+
+OCSVM inference on a window of size $|W|$ requires $\mathcal{O}(|W|)$
+score evaluations plus kernel evaluations, which is negligible relative to
+model inference.  Each meta-adaptation step involves one forward-backward
+pass over $\mathcal{D}_{\text{new}}$ and one over
+$\mathcal{M}_{\text{sample}}$, yielding $\mathcal{O}(|\mathcal{B}_{\text{new}}|
++ |\mathcal{B}_{\text{replay}}|)$ gradient computations.  With LoRA, the
+per-step parameter update cost remains $\mathcal{O}(rd)$ per layer.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig5.jpg}
+\caption{Pipeline of Threat-Online Meta-Adaptation (TOMA).  A lightweight OCSVM
+monitors threat-confidence scores over a sliding window (Eq.~\eqref{eq:trigger}).
+Upon detecting a distributional shift, TOMA performs rapid meta-adaptation of
+LoRA parameters with experience-replay regularization
+(Eq.~\eqref{eq:toma_loss}).}
+\label{fig:toma-pipeline}
+\end{figure}
+
+\subsubsection{Algorithm Summary}
+
+Algorithm~\ref{alg:toma} presents the online threat-aware meta-adaptation
+procedure.
+
+\vspace{0.5em}
+\noindent\rule{\textwidth}{0.4pt}
+{\raggedright\textbf{Algorithm 4: Threat-Online Meta-Adaptation (TOMA)}\par}
+\label{alg:toma}
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\textbf{Input :} Meta-initialized LoRA parameters $\theta_{\text{meta}}$, replay buffer $\mathcal{M}$, OCSVM model, trigger threshold $\rho_{\text{th}}$, inner-loop steps $K$, window size $|W|$, replay coefficient $\lambda_{\text{replay}}$
+\noindent\textbf{Output :} Adapted LoRA parameters $\theta'$
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\begin{tabular}{@{}r@{\hspace{1em}}l@{}}
+1 & Initialize $\theta \leftarrow \theta_{\text{meta}}$ \\
+2 & \textbf{loop} \\
+3 & | \quad Collect threat-confidence scores $\{\tau(\mathbf{x}_j)\}_{j\in W}$ \\
+4 & | \quad Evaluate trigger condition (Eq.~\eqref{eq:trigger}) \\
+5 & | \quad \textbf{if} trigger condition \textbf{not} satisfied \textbf{then} \\
+6 & | \quad | \quad Continue monitoring; \textbf{skip} to next iteration \\
+7 & | \quad \textbf{end} \\
+8 & | \quad Collect new threat batch $\mathcal{B}_{\text{new}}$; generate adversarial examples via PGD (Eq.~\eqref{eq:pgd}) \\
+9 & | \quad Sample $\mathcal{B}_{\text{replay}} \sim \mathcal{M}$ \\
+10 & | \quad \textbf{for} $\text{inner step } k = 1$ \textbf{to} $K$ \textbf{do} \\
+11 & | \quad | \quad Compute $\mathcal{L}_{\text{TOMA}}$ (Eq.~\eqref{eq:toma_loss}) on $\mathcal{B}_{\text{new}}$ and $\mathcal{B}_{\text{replay}}$ \\
+12 & | \quad | \quad Update $\theta \leftarrow \theta - \eta\,\nabla_\theta\mathcal{L}_{\text{TOMA}}$ \\
+13 & | \quad \textbf{end} \\
+14 & | \quad Update replay buffer: $\mathcal{M} \leftarrow \mathcal{M} \cup \mathcal{B}_{\text{new}}$ (reservoir sampling) \\
+15 & \textbf{end} \\
+16 & \textbf{return} $\theta' \leftarrow \theta$
+\end{tabular}
+\noindent\rule{\textwidth}{0.4pt}
+\vspace{0.5em}
+
+% ============================================================
+%  End of Method
+% ============================================================

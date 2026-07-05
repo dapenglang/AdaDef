@@ -1,0 +1,48 @@
+# C3: Cloud-Edge Collaborative Defense Scheduling Configuration
+experiment_name: "c3_cecds"
+
+system:
+  num_edge_nodes: 3
+  scheduling_interval: 5.0
+  simulation_duration: 300.0
+
+edge_nodes:
+  - id: 0
+    compute_capacity: 1.0
+    memory: 16
+    base_cost: 0.5
+  - id: 1
+    compute_capacity: 2.0
+    memory: 32
+    base_cost: 0.3
+  - id: 2
+    compute_capacity: 4.0
+    memory: 64
+    base_cost: 0.2
+
+bandwidth_scenarios:
+  - name: "severely_limited"
+    bandwidth_mbps: 1.0
+  - name: "limited"
+    bandwidth_mbps: 5.0
+  - name: "moderate"
+    bandwidth_mbps: 10.0
+  - name: "good"
+    bandwidth_mbps: 50.0
+  - name: "excellent"
+    bandwidth_mbps: 100.0
+
+game_theory:
+  solver: "gradient_descent"
+  max_iterations: 10
+  learning_rate: 0.01
+  incentive_coefficient: 0.5
+
+workload:
+  request_rate_min: 100
+  request_rate_max: 1000
+  threat_ratio: 0.3
+
+evaluation:
+  baselines: ["equal_allocation", "greedy", "random", "no_scheduling"]
+  metrics: ["latency", "bandwidth_utilization", "success_rate", "fairness_index"]
