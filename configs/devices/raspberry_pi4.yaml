@@ -1,0 +1,38 @@
+# Raspberry Pi 4 Model B Configuration
+name: "Raspberry Pi 4B"
+type: end_device
+location: iot_deployment
+hardware:
+  cpu:
+    model: Broadcom BCM2711
+    architecture: ARM Cortex-A72
+    cores: 4
+    threads: 4
+    clock_speed: 1.8GHz
+  gpu:
+    model: VideoCore VI
+    opengl: 2.1
+    vulkan: 1.2
+  ram: 8GB LPDDR4
+  storage: 64GB microSD
+  network:
+    bandwidth_upstream: 100Mbps (WiFi 5)
+    bandwidth_downstream: 100Mbps
+    latency_to_cloud: 100ms
+  power:
+    max_wattage: 7.6W
+    typical_wattage: 3.5W
+software:
+  os: Raspberry Pi OS 64-bit (Debian 12)
+  python_version: "3.11"
+  inference_engine: onnxruntime
+  onnx_model: bert-base-uncased-quantized.onnx
+roles:
+  - input_collection
+  - lightweight_inference_onnx
+  - threat_sample_forwarding
+deployment:
+  model_format: ONNX
+  quantization: int8
+  max_batch_size: 1
+  inference_only: true

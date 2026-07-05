@@ -1,0 +1,58 @@
+# Deployment Topology Configuration
+topology:
+  cloud:
+    node_id: C0
+    address: "10.0.0.100"
+    port: 5000
+    devices: [configs/devices/cloud_server.yaml]
+  edge_nodes:
+    - node_id: E1
+      address: "10.0.1.10"
+      port: 5001
+      device: configs/devices/edge_node.yaml
+      location: Building-A-Server-Room
+    - node_id: E2
+      address: "10.0.2.10"
+      port: 5002
+      device: configs/devices/edge_node.yaml
+      location: Building-B-Server-Room
+    - node_id: E3
+      address: "10.0.3.10"
+      port: 5003
+      device: configs/devices/edge_node.yaml
+      location: Remote-Site-C
+  end_devices:
+    - node_id: D1
+      device: configs/devices/jetson_orin.yaml
+      parent_edge: E1
+      location: Entrance-Camera-1
+    - node_id: D2
+      device: configs/devices/jetson_orin.yaml
+      parent_edge: E2
+      location: Entrance-Camera-2
+    - node_id: D3
+      device: configs/devices/jetson_orin.yaml
+      parent_edge: E3
+      location: Sensor-Cluster-A
+    - node_id: D4
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E1
+      location: IoT-Sensor-Group-1
+    - node_id: D5
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E2
+      location: IoT-Sensor-Group-2
+    - node_id: D6
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E3
+      location: IoT-Sensor-Group-3
+network:
+  protocol: gRPC
+  tls_enabled: true
+  heartbeat_interval: 30
+  timeout: 300
+federation:
+  rounds: 50
+  local_epochs: 3
+  min_participants: 3
+  byzantine_tolerance: 1

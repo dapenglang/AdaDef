@@ -3,51 +3,60 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
 *.egg-info/
-.installed.cfg
 *.egg
+dist/
+build/
+*.whl
 
 # Virtual environments
 venv/
-ENV/
+.venv/
+adadef-venv/
+adadef-edge-venv/
+adadef-jetson-venv/
 env/
-.venv
 
-# IDEs
+# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.DS_Store
 
-# Data and results (simulation artifacts)
+# Paper and documentation artifacts (code-only repo)
+paper/
+*.pdf
+*.docx
+*.tex
+*.bib
+
+# Data directory: keep structure, ignore actual data files
 data/
-results/
-*.pth
-*.pt
-*.ckpt
-*.safetensors
+!data/.gitkeep
 
-# Jupyter
-.ipynb_checkpoints/
+# Model checkpoints and weights
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+
+# Results and logs
+results/
+logs/
+wandb/
+*.log
 
 # OS
-.DS_Store
 Thumbs.db
+.DS_Store
 
-# Logs
-*.log
-logs/
+# Docker
+docker/prometheus/
+
+# Temporary
+*.tmp
+*.bak

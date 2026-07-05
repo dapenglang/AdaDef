@@ -1,0 +1,30 @@
+# Cloud Server Configuration
+name: "Cloud Server"
+type: cloud
+location: data_center
+hardware:
+  gpu:
+    model: NVIDIA A100 80GB
+    count: 4
+    memory_total: 320GB
+  cpu:
+    model: Intel Xeon Gold 6348
+    cores: 56
+    threads: 112
+  ram: 512GB DDR4
+  storage: 8TB NVMe SSD
+  network:
+    bandwidth_upstream: 10Gbps
+    bandwidth_downstream: 10Gbps
+    latency_intranet: 0.5ms
+software:
+  os: Ubuntu 22.04 LTS
+  cuda_version: 12.2
+  python_version: "3.10"
+  pytorch_version: "2.1.0"
+  docker_enabled: true
+roles:
+  - full_model_inference
+  - federated_aggregation
+  - ocsvm_global_monitor
+  - lora_global_broadcast

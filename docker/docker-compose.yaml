@@ -1,0 +1,147 @@
+version: "3.8"
+
+services:
+  # Cloud Server - Federated Aggregation + Full Model
+  cloud:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.cloud
+    container_name: adadef-cloud
+    ports:
+      - "5000:5000"
+    volumes:
+      - ../checkpoints:/app/checkpoints
+      - ../data:/app/data
+      - ../results:/app/results
+    environment:
+      - ROLE=cloud
+      - NODE_ID=C0
+      - NUM_EDGE_NODES=3
+      - CUDA_VISIBLE_DEVICES=0,1,2,3
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 4
+              capabilities: [gpu]
+    networks:
+      - adadef-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.socket(); s.connect(('localhost', 5000)); s.close()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Edge Node 1
+  edge1:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.edge
+    container_name: adadef-edge1
+    ports:
+      - "5001:5001"
+    volumes:
+      - ../checkpoints:/app/checkpoints
+      - ../data:/app/data
+    environment:
+      - ROLE=edge
+      - NODE_ID=E1
+      - CLOUD_ADDRESS=cloud:5000
+      - LORA_RANK=16
+      - LORA_ALPHA=32
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - adadef-net
+    depends_on:
+      - cloud
+    restart: unless-stopped
+
+  # Edge Node 2
+  edge2:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.edge
+    container_name: adadef-edge2
+    ports:
+      - "5002:5002"
+    volumes:
+      - ../checkpoints:/app/checkpoints
+      - ../data:/app/data
+    environment:
+      - ROLE=edge
+      - NODE_ID=E2
+      - CLOUD_ADDRESS=cloud:5000
+      - LORA_RANK=16
+      - LORA_ALPHA=32
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - adadef-net
+    depends_on:
+      - cloud
+    restart: unless-stopped
+
+  # Edge Node 3
+  edge3:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.edge
+    container_name: adadef-edge3
+    ports:
+      - "5003:5003"
+    volumes:
+      - ../checkpoints:/app/checkpoints
+      - ../data:/app/data
+    environment:
+      - ROLE=edge
+      - NODE_ID=E3
+      - CLOUD_ADDRESS=cloud:5000
+      - LORA_RANK=16
+      - LORA_ALPHA=32
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - adadef-net
+    depends_on:
+      - cloud
+    restart: unless-stopped
+
+  # Monitoring (Prometheus + Grafana)
+  monitor:
+    image: prom/prometheus:latest
+    container_name: adadef-monitor
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - adadef-net
+    restart: unless-stopped
+
+networks:
+  adadef-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

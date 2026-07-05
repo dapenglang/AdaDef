@@ -1,0 +1,39 @@
+# Edge Node Configuration (High-performance)
+name: "Edge Node"
+type: edge
+location: edge_server_room
+hardware:
+  gpu:
+    model: NVIDIA RTX 4090
+    count: 1
+    memory_total: 24GB
+  cpu:
+    model: Intel Core i9-13900K
+    cores: 24
+    threads: 32
+  ram: 64GB DDR5
+  storage: 2TB NVMe SSD
+  network:
+    bandwidth_upstream: 1Gbps
+    bandwidth_downstream: 1Gbps
+    latency_to_cloud: 10ms
+  power:
+    max_wattage: 450W
+    typical_wattage: 320W
+software:
+  os: Ubuntu 22.04 LTS
+  cuda_version: 12.2
+  python_version: "3.10"
+  pytorch_version: "2.1.0"
+roles:
+  - local_lora_inference
+  - early_exit_inference
+  - local_federated_training
+  - threat_confidence_estimation
+  - ocsvm_local_monitor
+deployment:
+  model_variant: BERT-base-uncased
+  lora_rank: 16
+  lora_alpha: 32
+  exit_layers: [4, 8, 10, 12]
+  max_batch_size: 16

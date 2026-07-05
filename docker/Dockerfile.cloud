@@ -1,0 +1,57 @@
+# Dockerfile.cloud - Cloud Server Docker Image
+FROM nvidia/cuda:12.2.0-base-ubuntu22.04
+
+LABEL maintainer="AdaDef Team"
+LABEL description="Cloud server for AdaDef federated aggregation and full inference"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHON_VERSION=3.10
+ENV CUDA_HOME=/usr/local/cuda
+ENV PATH=${CUDA_HOME}/bin:${PATH}
+ENV LD_LIBRARY_PATH=${CUDA_HOME}/lib64:${LD_LIBRARY_PATH}
+
+# System dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.10 \
+    python3.10-venv \
+    python3-pip \
+    python3.10-dev \
+    git \
+    wget \
+    curl \
+    libibverbs-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create Python venv
+RUN python3.10 -m venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+
+# Install PyTorch
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir \
+    torch==2.1.0 \
+    torchvision==0.16.0 \
+    --index-url https://download.pytorch.org/whl/cu121
+
+# Copy project
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . /app
+
+# Download model
+RUN python3 -c " \
+from transformers import AutoModelForSequenceClassification, AutoTokenizer; \
+AutoModelForSequenceClassification.from_pretrained('bert-base-uncased', num_labels=4).save_pretrained('/app/checkpoints/bert-base'); \
+AutoTokenizer.from_pretrained('bert-base-uncased').save_pretrained('/app/checkpoints/bert-base')"
+
+# Expose gRPC port
+EXPOSE 5000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD python3 -c "import socket; s=socket.socket(); s.connect(('localhost', 5000)); s.close()" || exit 1
+
+CMD ["python3", "-m", "src.training.federated_trainer"]

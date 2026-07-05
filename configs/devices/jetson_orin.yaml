@@ -1,0 +1,50 @@
+# NVIDIA Jetson AGX Orin Configuration
+name: "Jetson AGX Orin"
+type: edge_device
+location: field_deployment
+hardware:
+  gpu:
+    model: NVIDIA Orin GPU
+    architecture: Ampere
+    cuda_cores: 2048
+    tensor_cores: 64
+    memory_total: 32GB
+    memory_bandwidth: 102GB/s
+  cpu:
+    model: ARM Cortex-A78AE
+    cores: 12
+    threads: 12
+  ram: 32GB LPDDR5
+  storage: 64GB eMMC + 1TB NVMe
+  network:
+    bandwidth_upstream: 100Mbps
+    bandwidth_downstream: 100Mbps
+    latency_to_cloud: 50ms
+  power:
+    max_wattage: 60W
+    typical_wattage: 15.2W
+    modes:
+      - name: MAXN
+        wattage: 60
+      - name: MAXN_CORE_ALL
+        wattage: 40
+      - name: MODE_15W
+        wattage: 15
+software:
+  os: JetPack 6.0 (Ubuntu 20.04)
+  cuda_version: "12.0"
+  python_version: "3.10"
+  pytorch_version: "2.1.0"
+  tensorrt_enabled: true
+  deepstream_enabled: true
+roles:
+  - local_lora_inference_quantized
+  - early_exit_inference
+  - threat_confidence_estimation
+deployment:
+  model_variant: BERT-base-uncased
+  quantization: int8
+  lora_rank: 8
+  lora_alpha: 16
+  exit_layers: [4, 8]
+  max_batch_size: 4

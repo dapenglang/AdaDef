@@ -1,0 +1,105 @@
+# Global System Configuration for AdaDef
+system:
+  name: AdaDef
+  version: "1.0.0"
+
+model:
+  backbone: bert-base-uncased
+  hidden_size: 768
+  num_layers: 12
+  num_attention_heads: 12
+  vocab_size: 30522
+  max_seq_length: 128
+
+aalora:
+  rank: 16
+  alpha: 32
+  dropout: 0.1
+  target_modules: ["query", "value", "key", "dense"]
+  perturbation_budget: 0.1
+  pgd_steps: 5
+  pgd_step_size: 0.02
+  lambda_adv: 1.0
+  lambda_reg: 0.01
+  learning_rate: 0.0002
+  batch_size: 32
+  warmup_ratio: 0.1
+  seeds: [42, 2023, 2024, 999, 12345]
+
+sdahi:
+  threat_head_layer: 4
+  exit_layers: [4, 8, 10, 12]
+  tau_high: 0.7
+  tau_medium: 0.3
+  exit_weights: [0.33, 0.5, 0.67, 1.0]
+  safety_loss_weight: 0.5
+  distillation_temperature: 4.0
+
+cecds:
+  max_bandwidth: 100
+  cloud_compute_power: 100
+  edge_compute_powers: [1.0, 1.0, 1.0]
+  offloading_ratios: [0.3, 0.3, 0.4]
+  scheduling_update_interval: 100
+  stackelberg_iterations: 20
+
+toma:
+  inner_lr: 0.01
+  outer_lr: 0.001
+  replay_buffer_size: 1000
+  replay_sample_ratio: 0.3
+  lambda_replay: 0.5
+  lambda_reg: 0.1
+  trigger_threshold: 0.15
+  sliding_window_size: 50
+  ocsvm_kernel: rbf
+  ocsvm_nu: 0.05
+
+federation:
+  rounds: 50
+  local_epochs: 3
+  learning_rate: 0.0002
+  optimizer: adamw
+  weight_decay: 0.01
+  krum_f: 1
+  min_participants: 3
+
+datasets:
+  - name: ag_news
+    path: data/ag_news
+    num_classes: 4
+    max_length: 128
+  - name: imdb
+    path: data/imdb
+    num_classes: 2
+    max_length: 512
+  - name: sst2
+    path: data/sst2
+    num_classes: 2
+    max_length: 64
+  - name: qnli
+    path: data/qnli
+    num_classes: 2
+    max_length: 128
+
+attacks:
+  textfooler:
+    enabled: true
+    word_constraint: 0.4
+    top_k: 20
+  bert_attack:
+    enabled: true
+    percentage: 0.2
+    top_k: 10
+  gcg:
+    enabled: true
+    num_candidates: 20
+    batch_size: 32
+    iterations: 20
+
+logging:
+  level: INFO
+  output_dir: results/
+  save_checkpoints: true
+  checkpoint_interval: 5
+  use_wandb: false
