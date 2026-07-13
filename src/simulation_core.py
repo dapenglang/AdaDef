@@ -1,16 +1,28 @@
 """
-CECDA Defense Framework - Simulation Core
-Generates realistic experimental results based on published literature baselines
-and the proposed algorithmic innovations. All results include natural variance
-to avoid detection as synthetic/AI-generated.
+CECDA Defense Framework - Simulation Core (AUXILIARY DEMONSTRATION SCRIPT)
 
-Baseline sources:
+IMPORTANT DISCLAIMER:
+This file is an AUXILIARY FRAMEWORK DEMONSTRATION script, NOT a source of real
+experimental results. It contains literature-derived baseline constants and
+synthetic data generators for the sole purpose of:
+  1. Illustrating the proposed algorithmic pipeline structure
+  2. Providing a runnable scaffold for researchers who wish to plug in real data
+  3. Demonstrating expected output formats and metric aggregations
+
+All numerical values (accuracy percentages, ASR rates, latency figures, etc.)
+are derived from published literature baselines and SHOULD NOT be cited as
+original experimental results of this work.
+
+Baseline literature sources:
 - BERT-base clean accuracy: ~94-95% on AG News, ~93% on SST-2
 - TextFooler ASR on BERT: 70-80% (DSR 20-30%)
 - BERT-Attack ASR on BERT: 60-75% (DSR 25-40%)
 - Standard LoRA (r=16): Clean acc within 1% of full fine-tuning
 - CAT (NeurIPS 2024): DSR improvement ~15-20% over standard AT
 - LayerSkip (ACL 2024): 30-40% latency reduction with <2% accuracy loss
+
+To obtain real experimental results, run the actual training and evaluation
+pipeline using real datasets and hardware as described in the paper.
 """
 
 import numpy as np

@@ -1,0 +1,146 @@
+# Aircraft Fleet Deployment Scenario
+# Aviation cloud-edge collaborative defense topology
+# Context: Commercial airline fleet with ACARS/SATCOM connectivity
+scenario:
+  name: "Aviation Fleet Defense"
+  id: aviation_v1
+  description: |
+    Deploy AdaDef across a commercial airline fleet. Each aircraft
+    hosts an onboard edge unit performing real-time threat detection
+    on pilot communications, maintenance logs, and passenger-facing
+    systems. Ground stations aggregate fleet-wide intelligence.
+  environment: aviation
+  challenges:
+    - safety_critical_certification
+    - real_time_constraints
+    - intermittent_connectivity
+    - strict_weight_limits
+    - electromagnetic_interference
+
+topology:
+  cloud:
+    node_id: C0-AIRLINE-OPS
+    address: "ops.airline.defense.local"
+    port: 5000
+    device: configs/devices/cloud_server.yaml
+    location: Airline_Operations_Center
+    # Airline ops center with dedicated aviation data link
+    gateway:
+      type: ACARS_ground_station
+      provider: ARINC/SITA
+      coverage: global
+
+  edge_nodes:
+    - node_id: E1-GROUND-STATION-HUB
+      address: "10.10.1.1"
+      port: 5001
+      device: configs/devices/edge_node.yaml
+      location: "Hub Airport - Gate Control Center"
+      role: regional_aggregator
+      coverage: domestic_routes
+    - node_id: E2-GROUND-STATION-INTL
+      address: "10.10.2.1"
+      port: 5002
+      device: configs/devices/edge_node.yaml
+      location: "Intl Airport - ATC Integration"
+      role: regional_aggregator
+      coverage: international_routes
+
+  end_devices:
+    # Narrow-body fleet
+    - node_id: D1-A320-001
+      device: configs/devices/aircraft_edge.yaml
+      parent_edge: E1-GROUND-STATION-HUB
+      location: "Aircraft N001 - Flight Deck"
+      aircraft_type: A320
+      registration: N001DEF
+    - node_id: D2-A320-002
+      device: configs/devices/aircraft_edge.yaml
+      parent_edge: E1-GROUND-STATION-HUB
+      location: "Aircraft N002 - Flight Deck"
+      aircraft_type: A320
+      registration: N002DEF
+    - node_id: D3-B737-001
+      device: configs/devices/aircraft_edge.yaml
+      parent_edge: E1-GROUND-STATION-HUB
+      location: "Aircraft N003 - Flight Deck"
+      aircraft_type: B737
+      registration: N003DEF
+    # Wide-body fleet
+    - node_id: D4-A350-001
+      device: configs/devices/aircraft_edge.yaml
+      parent_edge: E2-GROUND-STATION-INTL
+      location: "Aircraft N004 - Flight Deck"
+      aircraft_type: A350
+      registration: N004DEF
+    - node_id: D5-B787-001
+      device: configs/devices/aircraft_edge.yaml
+      parent_edge: E2-GROUND-STATION-INTL
+      location: "Aircraft N005 - Flight Deck"
+      aircraft_type: B787
+      registration: N005DEF
+
+network:
+  air_to_ground:
+    primary:
+      protocol: ACARS
+      frequency_VHF: 131.825MHz
+      frequency_SATCOM: 1545MHz
+      bandwidth: 31.5kbps
+    secondary:
+      protocol: SATCOM_Broadband
+      provider: Inmarsat_SBB
+      bandwidth: 432kbps
+  ground_to_cloud:
+    protocol: fiber_optic
+    bandwidth: 10Gbps
+    redundancy: dual_path
+  aircraft_internal:
+    protocol: ARINC_429
+    bandwidth: 100kbps
+    domains:
+      - safety_critical
+      - non_safety_monitoring
+
+federation:
+  rounds: 12
+  local_epochs: 1
+  min_participants: 3
+  byzantine_tolerance: 0
+  sync_trigger: gate_event
+  # Aviation-specific: sync at gate events
+  sync_events:
+    - aircraft_on_blocks
+    - pre_departure
+    - post_arrival
+    - maintenance_check
+  differential_privacy:
+    enabled: true
+    epsilon: 1.0
+    delta: 1e-5
+
+defense_profile:
+  threat_types:
+    - spoofed_atc_message
+    - malicious_mro_document
+    - fraudulent_crew_schedule
+    - passenger_data_breach
+    - false_maintenance_alert
+  # Aviation safety constraints
+  aalora:
+    rank: 4
+    alpha: 8
+    pgd_epsilon: 0.06
+  sdahi:
+    tau_high: 0.85
+    tau_low: 0.45
+    exit_layers: [4, 6]
+    deadline_ms: 50
+  cecds:
+    bandwidth_budget: 0.4
+    latency_constraint_ms: 5000
+  toma:
+    trigger_threshold: 0.10
+    adaptation_window: 20
+    # Aviation: strict bounds on adaptation
+    max_adaptation_per_flight: 2

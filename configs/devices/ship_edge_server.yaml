@@ -1,0 +1,75 @@
+# Ship Edge Server Configuration
+# Maritime deployment: anti-vibration, low-power, satellite communication
+name: "Ship Edge Server"
+type: edge_device
+location: ship_deck
+deployment_context:
+  environment: maritime
+  vibration_rating: MIL-STD-810G
+  waterproof_rating: IP65
+  temperature_range: "-20C to +55C"
+  power_source: ship_generator + UPS
+hardware:
+  gpu:
+    model: NVIDIA Jetson AGX Orin Industrial
+    architecture: Ampere
+    cuda_cores: 2048
+    tensor_cores: 64
+    memory_total: 64GB
+    memory_bandwidth: 204GB/s
+    tdp: 60W
+  cpu:
+    model: ARM Cortex-A78AE
+    cores: 12
+    threads: 12
+    clock_speed: 2.2GHz
+  ram: 32GB LPDDR5
+  storage: 256GB NVMe SSD (industrial grade)
+  network:
+    primary:
+      type: satellite
+      bandwidth_upstream: 2Mbps
+      bandwidth_downstream: 10Mbps
+      latency_to_cloud: 600ms
+      provider: Starlink Maritime
+    secondary:
+      type: 4G/LTE
+      bandwidth_upstream: 5Mbps
+      bandwidth_downstream: 20Mbps
+      latency_to_cloud: 100ms
+    local:
+      type: Ethernet
+      bandwidth: 1Gbps
+      topology: ship LAN
+  power:
+    max_wattage: 75W
+    typical_wattage: 35W
+    ups_backup: 30min
+software:
+  os: JetPack 6.0 (Ubuntu 20.04) Industrial
+  cuda_version: "12.2"
+  python_version: "3.10"
+  pytorch_version: "2.1.0"
+  tensorrt_enabled: true
+  docker_enabled: true
+  container_orchestration: k3s
+roles:
+  - local_lora_inference
+  - early_exit_inference
+  - threat_confidence_estimation
+  - federated_local_training
+  - data_preprocessing
+  - satellite_sync_coordinator
+deployment:
+  model_variant: bert-base-uncased
+  quantization: int8
+  lora_rank: 8
+  lora_alpha: 16
+  exit_layers: [4, 8]
+  max_batch_size: 8
+  inference_threads: 4
+  # Maritime-specific settings
+  sync_schedule: "every 4 hours"
+  compression: gzip
+  priority_queue: true
+  offline_buffer_size: 10GB

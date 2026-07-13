@@ -1,0 +1,69 @@
+# Marine Buoy Sensor Node Configuration
+# Ocean monitoring: ultra-low-power, solar/battery, LoRa/satellite uplink
+name: "Marine Buoy Sensor Node"
+type: end_device
+location: ocean_surface
+deployment_context:
+  environment: ocean
+  waterproof_rating: IP68
+  temperature_range: "-10C to +50C"
+  salt_spray_resistance: IEC 60529
+  power_source: solar_panel + battery
+hardware:
+  cpu:
+    model: ARM Cortex-M7 + Cortex-A53
+    cores: 1+2
+    clock_speed: 480MHz + 1.0GHz
+    architecture: ARMv7-M + ARMv8-A
+  gpu: none
+  ram: 2GB LPDDR4
+  storage: 32GB industrial microSD
+  sensors:
+    - temperature
+    - salinity
+    - wave_height
+    - current_velocity
+    - acoustic_hydrophone
+  network:
+    primary:
+      type: LoRaWAN
+      bandwidth: 0.3kbps - 50kbps
+      range: 15km
+      latency: 2000ms
+    secondary:
+      type: satellite_Iridium
+      bandwidth: 2.4kbps
+      latency: 30000ms
+    local:
+      type: BLE 5.0
+      range: 100m
+  power:
+    max_wattage: 5W
+    typical_wattage: 0.8W
+    solar_panel: 20W
+    battery_capacity: 100Ah
+    battery_type: LiFePO4
+software:
+  os: Zephyr RTOS + Linux (Yocto)
+  python_version: "3.9"
+  inference_engine: tflite_runtime
+  onnx_enabled: false
+  wake_interval: 300
+roles:
+  - sensor_data_collection
+  - lightweight_inference_tflite
+  - anomaly_detection_local
+  - threat_sample_buffering
+  - periodic_uplink
+  - edge_trigger_wakeup
+deployment:
+  model_format: TFLite
+  quantization: int8
+  model_size_limit: 50MB
+  max_batch_size: 1
+  inference_only: true
+  wake_cycle_seconds: 300
+  # Ocean-specific
+  data_retention_hours: 72
+  compression: true
+  emergency_trigger: acoustic_anomaly

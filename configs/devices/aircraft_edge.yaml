@@ -1,0 +1,75 @@
+# Aircraft Onboard Edge Computing Unit Configuration
+# Aviation deployment: DO-178C safety, real-time, ARINC 653 partition
+name: "Aircraft Edge Computing Unit"
+type: edge_device
+location: aircraft_avionics_bay
+deployment_context:
+  environment: aviation
+  certification: DO-178C / DO-254
+  temperature_range: "-55C to +85C"
+  vibration_rating: DO-160G Category S
+  altitude: up_to_50000ft
+  power_source: aircraft_28VDC
+hardware:
+  gpu:
+    model: NVIDIA Jetson TX2i (Aerospace Grade)
+    architecture: Pascal
+    cuda_cores: 256
+    memory_total: 8GB
+    memory_bandwidth: 59.7GB/s
+    tdp: 15W
+  cpu:
+    model: ARM Cortex-A57 + Denver2
+    cores: 4+2
+    threads: 4+2
+    clock_speed: 2.0GHz
+  ram: 8GB LPDDR4
+  storage: 64GB industrial SSD
+  network:
+    primary:
+      type: ACARS
+      bandwidth: 31.5kbps - 10.5kbps
+      latency_to_cloud: 5000ms
+    secondary:
+      type: SATCOM
+      bandwidth: 432kbps
+      latency_to_cloud: 700ms
+    local:
+      type: ARINC 429 / AFDX
+      bandwidth: 100kbps - 1Gbps
+      topology: avionics_bus
+  power:
+    max_wattage: 25W
+    typical_wattage: 12W
+    input_voltage: "28VDC"
+software:
+  os: VxWorks 7 + Linux (PikeOS)
+  cuda_version: "10.2"
+  python_version: "3.8"
+  pytorch_version: "1.12"
+  tensorrt_enabled: true
+  real_time_scheduling: true
+  partition_isolation: ARINC_653
+roles:
+  - real_time_threat_detection
+  - pilot_assistance_inference
+  - voice_command_classification
+  - maintenance_anomaly_detection
+  - blackbox_data_analysis
+  - acars_sync
+  # Safety-critical: isolated partitions
+  - partition_1: safety_critical_inference
+  - partition_2: non_safety_monitoring
+deployment:
+  model_variant: distilbert-base-uncased
+  quantization: int8
+  lora_rank: 4
+  lora_alpha: 8
+  exit_layers: [4, 6]
+  max_batch_size: 2
+  inference_deadline_ms: 50
+  # Aviation-specific
+  wcdc_certification: required
+  fault_tolerance: dual_channel
+  health_monitoring: continuous
+  graceful_degradation: true

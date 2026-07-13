@@ -1,0 +1,122 @@
+# Marine Monitoring Deployment Scenario
+# Ocean sensor network with ultra-low-power buoy nodes
+# Context: Distributed ocean monitoring with satellite backhaul
+scenario:
+  name: "Ocean Monitoring Network"
+  id: ocean_v1
+  description: |
+    Deploy AdaDef on a network of marine buoys for autonomous
+    ocean monitoring. Buoys perform local anomaly detection on
+    sensor data and threat classification on intercepted acoustic
+    signals. Data is aggregated at coastal edge stations.
+  environment: ocean
+  challenges:
+    - extreme_power_constraints
+    - very_low_bandwidth
+    - saltwater_corrosion
+    - biofouling
+    - storm_damage_risk
+
+topology:
+  cloud:
+    node_id: C0-COASTAL
+    address: "coastal.research.local"
+    port: 5000
+    device: configs/devices/cloud_server.yaml
+    location: Coastal_Research_Center
+
+  edge_nodes:
+    - node_id: E1-COASTAL-STATION
+      address: "10.0.1.1"
+      port: 5001
+      device: configs/devices/edge_node.yaml
+      location: "Coastal Monitoring Station Alpha"
+      coverage_radius_km: 50
+    - node_id: E2-OFFSHORE-PLATFORM
+      address: "10.0.2.1"
+      port: 5002
+      device: configs/devices/ship_edge_server.yaml
+      location: "Offshore Research Platform"
+      coverage_radius_km: 100
+
+  end_devices:
+    # Buoy cluster 1 (near coastal)
+    - node_id: D1-BUOY-01
+      device: configs/devices/marine_buoy.yaml
+      parent_edge: E1-COASTAL-STATION
+      location: "Lat: 39.2, Lon: 117.8"
+      depth: surface
+    - node_id: D2-BUOY-02
+      device: configs/devices/marine_buoy.yaml
+      parent_edge: E1-COASTAL-STATION
+      location: "Lat: 39.3, Lon: 117.9"
+      depth: surface
+    - node_id: D3-BUOY-03
+      device: configs/devices/marine_buoy.yaml
+      parent_edge: E1-COASTAL-STATION
+      location: "Lat: 39.1, Lon: 117.7"
+      depth: surface
+    # Buoy cluster 2 (offshore)
+    - node_id: D4-BUOY-04
+      device: configs/devices/marine_buoy.yaml
+      parent_edge: E2-OFFSHORE-PLATFORM
+      location: "Lat: 38.8, Lon: 118.5"
+      depth: surface
+    - node_id: D5-BUOY-05
+      device: configs/devices/marine_buoy.yaml
+      parent_edge: E2-OFFSHORE-PLATFORM
+      location: "Lat: 38.7, Lon: 118.6"
+      depth: surface
+
+network:
+  buoy_to_edge:
+    protocol: LoRaWAN
+    frequency: 470MHz
+    spreading_factor: 12
+    bandwidth_kHz: 125
+    max_payload_bytes: 51
+  edge_to_cloud:
+    protocol: fiber_optic
+    primary: submarine_cable
+    backup: satellite
+    bandwidth: 1Gbps
+  emergency:
+    protocol: Iridium_SBD
+    trigger: acoustic_anomaly_detected
+
+federation:
+  rounds: 10
+  local_epochs: 1
+  min_participants: 3
+  byzantine_tolerance: 0
+  sync_trigger: event_driven
+  # Ocean-specific: sync on tidal schedule or event
+  event_triggers:
+    - anomaly_detected
+    - storm_warning
+    - daily_aggregation
+    - battery_above_80_percent
+
+defense_profile:
+  threat_types:
+    - spoofed_sensor_data
+    - acoustic_jamming
+    - man_in_the_middle_buoy
+    - false_alarm_injection
+  # Ultra-lightweight config for buoys
+  aalora:
+    rank: 4
+    alpha: 8
+    pgd_epsilon: 0.05
+  sdahi:
+    tau_high: 0.8
+    tau_low: 0.4
+    exit_layers: [4]
+    single_exit: true
+  cecds:
+    bandwidth_budget: 0.05
+    latency_constraint_ms: 3600000
+  toma:
+    trigger_threshold: 0.20
+    adaptation_window: 10
+    buffer_size: 100

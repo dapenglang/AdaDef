@@ -1,0 +1,135 @@
+# Ship Fleet Deployment Scenario
+# Maritime cloud-edge collaborative defense topology
+# Context: Multiple cargo vessels with intermittent satellite connectivity
+scenario:
+  name: "Maritime Fleet Defense"
+  id: maritime_v1
+  description: |
+    Deploy AdaDef across a fleet of cargo vessels. Each ship hosts
+    an edge server performing local threat detection on navigation
+    communications and cargo manifests. Ships synchronize via satellite
+    when in range, forming a federated learning cluster.
+  environment: maritime
+  challenges:
+    - intermittent_connectivity
+    - high_latency_to_cloud
+    - power_constraints
+    - vibration_harsh_environment
+
+topology:
+  cloud:
+    node_id: C0-MARITIME
+    address: "shore.cloud.defense.local"
+    port: 5000
+    device: configs/devices/cloud_server.yaml
+    location: Shore_Data_Center
+    # Shore-based cloud with dedicated maritime satellite gateway
+    gateway:
+      type: satellite_earth_station
+      provider: Inmarsat_FleetBroadband
+      bandwidth: 100Mbps
+
+  edge_nodes:
+    - node_id: E1-SHIP-CARRIER
+      address: "192.168.10.1"
+      port: 5001
+      device: configs/devices/ship_edge_server.yaml
+      location: "MV Ocean Defender - Bridge"
+      role: fleet_leader
+      fleet_id: ALPHA
+    - node_id: E2-SHIP-TANKER
+      address: "192.168.20.1"
+      port: 5002
+      device: configs/devices/ship_edge_server.yaml
+      location: "MV Sea Guardian - Engine Room"
+      role: fleet_member
+      fleet_id: ALPHA
+    - node_id: E3-SHIP-CONTAINER
+      address: "192.168.30.1"
+      port: 5003
+      device: configs/devices/ship_edge_server.yaml
+      location: "MV Trade Shield - Cargo Control"
+      role: fleet_member
+      fleet_id: ALPHA
+
+  end_devices:
+    # Ship 1 sensors
+    - node_id: D1-S1-RADAR
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E1-SHIP-CARRIER
+      location: "Ship-1 Radar Array"
+      sensor_type: navigation_radar
+    - node_id: D2-S1-COMM
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E1-SHIP-CARRIER
+      location: "Ship-1 VHF/AIS Receiver"
+      sensor_type: radio_communication
+    # Ship 2 sensors
+    - node_id: D3-S2-NAV
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E2-SHIP-TANKER
+      location: "Ship-2 ECDIS Navigation"
+      sensor_type: electronic_chart
+    - node_id: D4-S2-ENGINE
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E2-SHIP-TANKER
+      location: "Ship-2 Engine Monitor"
+      sensor_type: engine_telemetry
+    # Ship 3 sensors
+    - node_id: D5-S3-CARGO
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E3-SHIP-CONTAINER
+      location: "Ship-3 Manifest Scanner"
+      sensor_type: document_scanner
+    - node_id: D6-S3-CREW
+      device: configs/devices/raspberry_pi4.yaml
+      parent_edge: E3-SHIP-CONTAINER
+      location: "Ship-3 Crew Tablet Hub"
+      sensor_type: mobile_endpoint
+
+network:
+  inter_ship:
+    protocol: mesh_satellite
+    primary: Starlink
+    backup: Inmarsat
+    sync_interval: 4h
+    compression: zstd
+  ship_internal:
+    protocol: Ethernet
+    bandwidth: 1Gbps
+    redundancy: dual_homed
+  cloud_uplink:
+    protocol: HTTPS/gRPC
+    batch_size: 1000
+    retry_policy: exponential_backoff
+    max_retry: 5
+
+federation:
+  rounds: 20
+  local_epochs: 2
+  min_participants: 2
+  byzantine_tolerance: 0
+  sync_trigger: scheduled
+  # Maritime-specific: sync only when satellite available
+  sync_window_hours: [2, 6, 10, 14, 18, 22]
+
+defense_profile:
+  threat_types:
+    - phishing_email_crew
+    - malicious_cargo_manifest
+    - spoofed_ais_messages
+    - fraudulent_port_communication
+  aalora:
+    rank: 8
+    alpha: 16
+    pgd_epsilon: 0.08
+  sdahi:
+    tau_high: 0.75
+    tau_low: 0.35
+    exit_layers: [4, 8]
+  cecds:
+    bandwidth_budget: 5
+    latency_constraint_ms: 2000
+  toma:
+    trigger_threshold: 0.12
+    adaptation_window: 30
