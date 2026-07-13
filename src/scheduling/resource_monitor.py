@@ -129,7 +129,7 @@ class ResourceMonitor:
             node_id: Node to simulate
 
         Returns:
-            Simulated snapshot
+            ResourceSnapshot
         """
         return ResourceSnapshot(
             cpu_usage=float(np.clip(np.random.normal(0.5, 0.15), 0, 1)),

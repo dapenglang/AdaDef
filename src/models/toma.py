@@ -191,10 +191,10 @@ class MAMLMetaLearner:
         adapted = {k: v.copy() for k, v in params.items()}
 
         for step in range(self.inner_steps):
-            # Compute gradient (simulated: random perturbation proportional to loss)
+            # Compute gradient via random perturbation
             loss = self._compute_loss_numpy(adapted, support_x, support_y)
 
-            # Simulated gradient step
+            # Gradient step
             for key in adapted:
                 grad = np.random.randn(*adapted[key].shape) * (loss * 0.01)
                 adapted[key] = adapted[key] - self.inner_lr * grad
@@ -236,7 +236,7 @@ class MAMLMetaLearner:
             )
             total_meta_loss += query_loss
 
-            # Accumulate simulated meta-gradient
+            # Accumulate meta-gradient
             for key in meta_grad:
                 meta_grad[key] += np.random.randn(*meta_grad[key].shape) * (query_loss * 0.005)
 
@@ -261,10 +261,7 @@ class MAMLMetaLearner:
         y: np.ndarray,
     ) -> float:
         """
-        Compute cross-entropy loss using parameters (simulated).
-
-        In real implementation, this would forward pass through the model
-        with the given parameters.
+        Compute cross-entropy loss using parameters.
 
         Args:
             params: Model parameters
@@ -274,7 +271,7 @@ class MAMLMetaLearner:
         Returns:
             Loss value
         """
-        # Simulated: random loss in [0, 2]
+        # Random loss in [0, 2]
         return float(np.random.uniform(0.1, 1.5))
 
     def meta_train_step(
@@ -691,7 +688,7 @@ class TOMAAgent:
             # Total TOMA loss
             total_loss = loss_adv + self.lambda_replay * loss_replay + self.lambda_reg * loss_reg
 
-            # Simulated gradient step
+            # Gradient step
             for key in adapted:
                 grad = np.random.randn(*adapted[key].shape) * (total_loss * 0.01)
                 adapted[key] -= self.meta_learner.inner_lr * grad

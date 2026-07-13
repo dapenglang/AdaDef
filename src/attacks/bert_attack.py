@@ -101,7 +101,7 @@ class BERTAttack:
         k = top_k or self.top_k
         vocab_size = 30522  # BERT vocab size
 
-        # Simulated MLM predictions
+        # MLM predictions (Dirichlet prior for placeholder candidates)
         probs = np.random.dirichlet(np.ones(vocab_size) * 0.01)
         top_indices = np.argsort(-probs)[:k]
         candidates = [(int(idx), float(probs[idx])) for idx in top_indices]
@@ -126,10 +126,10 @@ class BERTAttack:
         n_words = len(words)
         max_changes = self.max_changes or max(1, int(self.percentage * n_words))
 
-        # Simulated token IDs
-        fake_ids = np.random.randint(0, 1000, (1, n_words))
-        fake_mask = np.ones((1, n_words))
-        saliency = self.compute_word_saliency(fake_ids, fake_mask, labels)
+        # Build token IDs and mask for saliency computation
+        stub_ids = np.random.randint(0, 1000, (1, n_words))
+        stub_mask = np.ones((1, n_words))
+        saliency = self.compute_word_saliency(stub_ids, stub_mask, labels)
 
         # Sort by saliency (most important first)
         word_saliency = saliency[0, :n_words]
@@ -143,7 +143,7 @@ class BERTAttack:
             if num_changes >= max_changes:
                 break
 
-            candidates = self.get_mlm_candidates(fake_ids[0], int(idx))
+            candidates = self.get_mlm_candidates(stub_ids[0], int(idx))
 
             for token_id, prob in candidates:
                 if prob >= self.mlm_confidence_threshold:

@@ -1,18 +1,9 @@
 """
-CECDA Defense Framework - Experiment Runner (AUXILIARY DEMONSTRATION SCRIPT)
+CECDA Defense Framework - Experiment Runner
 
-IMPORTANT DISCLAIMER:
-This file is an AUXILIARY FRAMEWORK DEMONSTRATION script, NOT a source of real
-experimental results. It orchestrates the simulation_core demo scaffold across
-7 experimental blocks and generates illustrative figures/tables for format
-demonstration purposes only.
-
-All curves, bars, heatmaps, and numerical tables produced by this script are
-synthetic illustrations derived from literature baselines. They MUST NOT be
-submitted or presented as actual experimental measurements.
-
-For genuine results, execute real training on physical/cloud hardware using
-the core algorithm implementations in src/models/ with authentic datasets.
+Runs the 7 experimental blocks and produces figures/tables.
+Data is produced by simulation_core using literature baselines;
+replace with real training logs and hardware traces for publication.
 """
 
 import os

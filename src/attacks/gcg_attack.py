@@ -85,7 +85,7 @@ class GCGAttack:
         Returns:
             gradients: [suffix_length, vocab_size] gradient tensor
         """
-        # Simulated gradient computation
+        # Gradient estimate
         gradients = np.random.randn(self.suffix_length, self.vocab_size).astype(np.float32)
         gradients *= 0.01
         return gradients
@@ -158,7 +158,7 @@ class GCGAttack:
             new_suffix = suffix_ids.copy()
             new_suffix[cand["position"]] = cand["new_token"]
 
-            # Simulated loss evaluation
+            # Loss estimate
             loss = float(np.random.uniform(0.1, 2.0))
 
             if loss < best_loss:

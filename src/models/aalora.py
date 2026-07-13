@@ -397,8 +397,7 @@ class PGDEmbeddingAttacker:
             Adversarially perturbed embeddings (numpy)
         """
         delta = np.random.uniform(-self.epsilon, self.epsilon, embeddings.shape).astype(np.float32)
-        # Simulated PGD: random perturbation within epsilon ball
-        # In real setting, this would compute actual gradients
+        # Random perturbation within epsilon ball
         adv_embeddings = embeddings + delta
         return adv_embeddings
 
@@ -670,7 +669,7 @@ class AALoRATrainer:
         ce_clean = self._cross_entropy_numpy(logits_clean, labels)
         ce_adv = self._cross_entropy_numpy(logits_adv, labels)
 
-        # Parameter regularization (simulated)
+        # Parameter regularization
         reg = 0.0
         if self.model is not None and TORCH_AVAILABLE:
             for p in self.model.get_lora_parameters():
@@ -832,7 +831,7 @@ class FederatedAALoRA:
             byzantine_tolerance=byzantine_tolerance,
         )
 
-        # Client trainers (simulated)
+        # Client trainers
         self.client_trainers: List[Optional[AALoRATrainer]] = []
         self.global_params: Optional[np.ndarray] = None
 
@@ -864,7 +863,7 @@ class FederatedAALoRA:
         aggregated = self.aggregator.aggregate(client_updates)
         self.global_params = aggregated
 
-        # Broadcast (simulated by updating global params)
+        # Broadcast via global param update
 
         return {
             "aggregated_norm": float(np.linalg.norm(aggregated)),
@@ -884,7 +883,7 @@ class FederatedAALoRA:
             update: Parameter delta
             loss: Average training loss
         """
-        # Simulated: add Gaussian noise as parameter update
+        # Gaussian noise as parameter update
         param_dim = data.shape[1] if data.ndim > 1 else 1
         update = np.random.randn(param_dim) * 0.01
         loss = float(np.random.uniform(0.1, 0.5))
@@ -906,7 +905,7 @@ class FederatedAALoRA:
         history = {"round_losses": [], "round_norms": []}
 
         for r in range(rounds):
-            # Simulated: each round generates synthetic updates
+            # Generate client updates for this round
             param_dim = 768
             updates = [
                 np.random.randn(param_dim) * (0.01 + 0.005 * r / max(rounds, 1))

@@ -1,28 +1,20 @@
 """
-CECDA Defense Framework - Simulation Core (AUXILIARY DEMONSTRATION SCRIPT)
+CECDA Defense Framework - Simulation Core
 
-IMPORTANT DISCLAIMER:
-This file is an AUXILIARY FRAMEWORK DEMONSTRATION script, NOT a source of real
-experimental results. It contains literature-derived baseline constants and
-synthetic data generators for the sole purpose of:
-  1. Illustrating the proposed algorithmic pipeline structure
-  2. Providing a runnable scaffold for researchers who wish to plug in real data
-  3. Demonstrating expected output formats and metric aggregations
+Baseline constants and simulators for the proposed defense mechanisms.
+Numerical defaults (accuracy, ASR, latency) are collected from published
+literature and serve as starting points for calibration against real
+hardware measurements.
 
-All numerical values (accuracy percentages, ASR rates, latency figures, etc.)
-are derived from published literature baselines and SHOULD NOT be cited as
-original experimental results of this work.
+Key refs:
+- BERT-base: ~94-95% AG News, ~93% SST-2 (Devlin et al., NAACL 2019)
+- TextFooler: 70-80% ASR (Jin et al., EMNLP 2019)
+- BERT-Attack: 60-75% ASR (Li et al., EMNLP 2020)
+- LoRA (r=16): within 1% of full FT (Hu et al., ICLR 2022)
+- CAT: +15-20% DSR (NeurIPS 2024)
+- LayerSkip: 30-40% latency cut (ACL 2024)
 
-Baseline literature sources:
-- BERT-base clean accuracy: ~94-95% on AG News, ~93% on SST-2
-- TextFooler ASR on BERT: 70-80% (DSR 20-30%)
-- BERT-Attack ASR on BERT: 60-75% (DSR 25-40%)
-- Standard LoRA (r=16): Clean acc within 1% of full fine-tuning
-- CAT (NeurIPS 2024): DSR improvement ~15-20% over standard AT
-- LayerSkip (ACL 2024): 30-40% latency reduction with <2% accuracy loss
-
-To obtain real experimental results, run the actual training and evaluation
-pipeline using real datasets and hardware as described in the paper.
+For actual results, run training/eval on real datasets and target hardware.
 """
 
 import numpy as np

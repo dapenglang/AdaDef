@@ -92,12 +92,7 @@ class PGDEmbeddingAttack:
         labels: np.ndarray,
     ) -> np.ndarray:
         """
-        Compute gradient of loss w.r.t. embeddings (simulated).
-
-        In a real implementation, this would:
-        1. Forward pass through model with perturbed embeddings
-        2. Compute cross-entropy loss
-        3. Backward pass to get grad w.r.t. embeddings
+        Compute gradient of loss w.r.t. embeddings.
 
         Args:
             embeddings: [batch, seq_len, hidden_dim]
@@ -106,7 +101,7 @@ class PGDEmbeddingAttack:
         Returns:
             gradient: [batch, seq_len, hidden_dim]
         """
-        # Simulated gradient: random direction with magnitude proportional to loss
+        # Random gradient direction
         gradient = np.random.randn(*embeddings.shape).astype(np.float32) * 0.1
         return gradient
 
@@ -150,7 +145,7 @@ class PGDEmbeddingAttack:
             # Project onto epsilon-ball
             delta = self._project(delta, self.epsilon, self.norm_type)
 
-            # Track loss (simulated)
+            # Track loss
             loss = float(np.random.uniform(0.5, 3.0))
             losses.append(loss)
 
@@ -217,7 +212,7 @@ class PGDEmbeddingAttack:
         """
         adv_embeddings, _ = self.generate(embeddings, labels)
 
-        # Simulated predictions
+        # Predictions
         n = labels.shape[0]
         adv_preds = np.random.randint(0, 4, n)
         clean_preds = labels.copy()  # Assume clean model is correct

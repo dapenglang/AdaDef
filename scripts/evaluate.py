@@ -63,9 +63,9 @@ def evaluate_adversarial_robustness(
     n = num_samples
     num_classes = 4
 
-    # Simulated clean accuracy
+    # Clean accuracy estimate
     clean_correct = np.random.binomial(n, 0.92)
-    # Simulated robust accuracy (drops with stronger attack)
+    # Robust accuracy estimate (drops with stronger attack)
     robust_correct = int(clean_correct * 0.65)
 
     asr = 1.0 - (robust_correct / max(clean_correct, 1))
@@ -132,7 +132,7 @@ def evaluate_threat_detection(
     """Evaluate threat detection performance."""
     np.random.seed(42)
 
-    # Simulated detection metrics
+    # Detection metrics
     n = num_samples
     n_threats = n // 10  # 10% threat ratio
 

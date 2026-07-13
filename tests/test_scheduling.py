@@ -86,8 +86,8 @@ class TestResourceMonitor(unittest.TestCase):
         self.monitor.record_snapshot("node_0", snap)
         self.assertEqual(len(self.monitor.nodes["node_0"].snapshots), 1)
 
-    def test_simulated_snapshot(self):
-        """Test simulated snapshot generation."""
+    def test_snapshot_generation(self):
+        """Test snapshot generation."""
         snap = self.monitor.simulate_snapshot("node_0")
         self.assertGreaterEqual(snap.cpu_usage, 0.0)
         self.assertLessEqual(snap.cpu_usage, 1.0)

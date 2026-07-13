@@ -77,7 +77,7 @@ class TextFoolerAttack:
         Returns:
             importance: [batch, seq_len] importance scores
         """
-        # Simulated: importance based on random saliency
+        # Random saliency as importance proxy
         batch_size, seq_len = input_ids.shape
         importance = np.random.rand(batch_size, seq_len).astype(np.float32)
 
@@ -110,7 +110,7 @@ class TextFoolerAttack:
             List of (neighbor_word, similarity_score) tuples
         """
         k = top_k or self.top_k
-        # Simulated: return dummy neighbors
+        # Return placeholder neighbors
         neighbors = []
         for i in range(k):
             neighbor = f"synonym_{word[:5]}_{i}"
@@ -164,9 +164,9 @@ class TextFoolerAttack:
         max_changes = max_changes or int(self.word_constraint * n_words)
 
         # Compute word importance
-        fake_input_ids = np.random.randint(0, 1000, (1, n_words))
-        fake_mask = np.ones((1, n_words))
-        importance = self.compute_word_importance(fake_input_ids, fake_mask, labels)
+        stub_input_ids = np.random.randint(0, 1000, (1, n_words))
+        stub_mask = np.ones((1, n_words))
+        importance = self.compute_word_importance(stub_input_ids, stub_mask, labels)
 
         # Sort by importance
         word_scores = importance[0, :n_words]
